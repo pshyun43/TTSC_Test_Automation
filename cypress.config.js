@@ -11,6 +11,7 @@ const path = require("path");
 
 
 module.exports = defineConfig({
+  projectId: "4zo5ec",
   e2e: {
     //retries: 2, // 실패 시 2번까지 재시도
     env: {
@@ -39,7 +40,7 @@ module.exports = defineConfig({
               const fs = require("fs");
               const XLSX = require("xlsx");
               const XLSXStyle = require("xlsx-style");
-        
+
               // 기존 테스트 결과 파일이 존재하면 삭제
               if (fs.existsSync(filePath)) {
                 try {
@@ -50,25 +51,25 @@ module.exports = defineConfig({
                   return reject(err);
                 }
               }
-        
+
               // 새로운 데이터에 인덱스 추가
               const newData = data.map((item, index) => ({
                 Index: index + 1, // 1부터 시작하는 인덱스 추가
                 ...item,
               }));
-        
+
               const workbook = XLSX.utils.book_new(); // 새 엑셀 파일 생성
               const worksheet = XLSX.utils.json_to_sheet(newData); // JSON 데이터를 시트로 변환
-        
+
               // 첫 행(헤더 row) 스타일 설정
               const range = XLSX.utils.decode_range(worksheet["!ref"]);
               const headerRow = range.s.r;
-        
+
               for (let R = range.s.r; R <= range.e.r; ++R) {
                 for (let C = range.s.c; C <= range.e.c; ++C) {
                   const cellAddress = XLSX.utils.encode_cell({ r: R, c: C });
                   if (!worksheet[cellAddress]) continue;
-        
+
                   if (R === headerRow) {
                     // 헤더 스타일 적용
                     worksheet[cellAddress].s = {
@@ -86,7 +87,7 @@ module.exports = defineConfig({
                     // 데이터 셀 스타일 적용
                     const statusColumnIndex = Object.keys(newData[0]).indexOf("Status");
                     const statusCell = XLSX.utils.encode_cell({ r: R, c: statusColumnIndex });
-        
+
                     let cellStyle = {
                       border: {
                         top: { style: "thin", color: { rgb: "000000" } },
@@ -95,17 +96,17 @@ module.exports = defineConfig({
                         right: { style: "thin", color: { rgb: "000000" } },
                       },
                     };
-        
+
                     // `Status`가 `"Failed"`이면 빨간색 글씨
                     if (worksheet[statusCell] && worksheet[statusCell].v === "Failed") {
                       cellStyle.font = { color: { rgb: "FF0000" } };
                     }
-        
+
                     worksheet[cellAddress].s = cellStyle; // 스타일 적용
                   }
                 }
               }
-        
+
               // 열 너비 자동 조정
               const columnWidths = Object.keys(newData[0]).map((key) => ({
                 wch: Math.max(
@@ -118,13 +119,13 @@ module.exports = defineConfig({
                 ),
               }));
               worksheet["!cols"] = columnWidths;
-        
+
               // 시트 추가
               XLSX.utils.book_append_sheet(workbook, worksheet, "TestResults");
-        
+
               // 엑셀 파일 저장 (Promise 반환)
               XLSXStyle.writeFile(workbook, filePath, { bookType: "xlsx", cellStyles: true });
-        
+
               console.log(`엑셀 파일 저장 완료: ${filePath}`);
               resolve(`엑셀 파일 저장 성공: ${filePath}`);
             } catch (error) {
