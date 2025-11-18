@@ -11,7 +11,7 @@ const path = require("path");
 
 
 module.exports = defineConfig({
-  projectId: "jsovyf",
+  projectId: "4zo5ec",
   e2e: {
     //retries: 2, // 실패 시 2번까지 재시도
     env: {
