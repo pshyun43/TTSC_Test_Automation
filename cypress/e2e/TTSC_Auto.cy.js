@@ -25,8 +25,8 @@ describe('TTSC 페이지 전환 동작 자동화 테스트', () => {
 
   it('1) 대시보드', () => {
 
-    //cy.loginTTSC("pshyun43@inca.co.kr", "!Incasys1");
-    cy.loginTTSC_STG("pshyun43@inca.co.kr", "!Incasys0");
+    cy.loginTTSC("pshyun43@inca.co.kr", "!Incasys1");
+    //cy.loginTTSC_STG("pshyun43@inca.co.kr", "!Incasys0");
 
     cy.wait(1000)
     cy.document().then((doc) => { const text = doc.body.innerText; Cypress.log({ name: '에이전트 대시보드', message: text, }); });
@@ -45,9 +45,9 @@ describe('TTSC 페이지 전환 동작 자동화 테스트', () => {
     // cy.wait(1000)
 
     // [영어(EN)]
-    // cy.get('.ant-row > .ant-select > .ant-select-selector > .ant-select-selection-item').click()
-    // cy.get('.ant-select-item-option-content').contains('EN').click()
-    // cy.wait(1000)
+    cy.get('.ant-row > .ant-select > .ant-select-selector > .ant-select-selection-item').click()
+    cy.get('.ant-select-item-option-content').contains('EN').click()
+    cy.wait(1000)
 
     // [일본어(JP)]
     // cy.get('.ant-row > .ant-select > .ant-select-selector > .ant-select-selection-item').click()
