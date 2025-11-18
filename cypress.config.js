@@ -11,7 +11,7 @@ const path = require("path");
 
 
 module.exports = defineConfig({
-  projectId: "4zo5ec",
+  projectId: "8bf6f93c-b067-47b8-9136-7229624435d8",
   e2e: {
     //retries: 2, // 실패 시 2번까지 재시도
     env: {
