@@ -152,7 +152,7 @@ describe('TTSC 페이지 전환 동작 자동화 테스트', () => {
 
   })
 
-  it.skip('2) 현황', () => {
+  it('2) 현황', () => {
     //cy.loginTTSC("pshyun43@inca.co.kr", "!Incasys1");
     cy.viewport(1440, 900);
 
@@ -268,7 +268,7 @@ describe('TTSC 페이지 전환 동작 자동화 테스트', () => {
 
   })
 
-  it.skip('3) 정책', () => {
+  it('3) 정책', () => {
     //cy.loginTTSC("pshyun43@inca.co.kr", "!Incasys1");
     cy.viewport(1440, 900);
     cy.wait(1000)
@@ -513,7 +513,7 @@ describe('TTSC 페이지 전환 동작 자동화 테스트', () => {
     cy.get('.ant-modal-close-x').click()
   })
 
-  it.skip('4) 로그', () => {
+  it('4) 로그', () => {
 
     //cy.loginTTSC("pshyun43@inca.co.kr", "!Incasys1");
     cy.viewport(1440, 900);
