@@ -11,15 +11,16 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v3
+        uses: actions/checkout@v4
 
       - name: Install dependencies
         run: npm ci
 
       - name: Cypress run
         uses: cypress-io/github-action@v6
+        env:
+          CYPRESS_RECORD_KEY: ${{ secrets.CYPRESS_RECORD_KEY }}  # 🔑 Cloud 기록용
         with:
-          record: true
-          key: ${{ secrets.CYPRESS_RECORD_KEY }}
-          start: false   # ⭐ 서버 실행 끔
-          config-file: cypress.config.js  # ⭐ config 파일 강제 지정
+          record: true                     # Cloud에 기록
+          config-file: cypress.config.js   # 현재 config 강제 사용
+          # ⚠️ start / wait-on 없음 (서버 안 띄움)
