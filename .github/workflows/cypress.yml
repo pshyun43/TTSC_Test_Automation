@@ -23,4 +23,4 @@ jobs:
         with:
           record: true                     # Cloud에 기록
           config-file: cypress.config.js   # 현재 config 강제 사용
-          # ⚠️ start / wait-on 없음 (서버 안 띄움) 
+          # ⚠️ start / wait-on 없음 (서버 안 띄움)
