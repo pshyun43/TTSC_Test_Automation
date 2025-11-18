@@ -1,0 +1,15 @@
+{
+  "devDependencies": {
+    "cypress": "^13.16.0",
+    "cypress-mysql": "^1.0.4",
+    "cypress-skip-test": "^1.0.0",
+    "cypress-wait-until": "^3.0.2",
+    "mysql": "^2.18.1"
+  },
+  "dependencies": {
+    "cypress-downloadfile": "^1.2.4",
+    "dayjs": "^1.11.13",
+    "xlsx": "^0.18.5",
+    "xlsx-style": "^0.8.13"
+  }
+}
