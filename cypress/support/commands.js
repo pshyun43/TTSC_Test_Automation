@@ -72,7 +72,7 @@ Cypress.Commands.add('loginTTSC_STG', (username, password) => {
   cy.viewport(1440, 900);  // 화면 크기 설정
   cy.clearCookies();
   cy.clearLocalStorage();
-  cy.visit('https://stg-ttsc.incacube.com/user/login');  // TTSC_STG 콘솔 접속
+  cy.visit('http://10.10.138.242:8080/user/login');  // TTSC_STG 콘솔 접속
 
   // username이 undefined이면 빈 문자열로 처리, 빈 문자열이면 필드를 클리어
   if (username === '' || username === undefined) {

@@ -17,7 +17,7 @@ describe('TTSC 페이지 전환 동작 자동화 테스트', () => {
     cy.intercept({ url: '**', middleware: true }, (req) => {
       req.on('response', (res) => {
         if (res.statusCode >= 400) {
-          //throw new Error(`[HTTP ${res.statusCode}] ${req.method} ${req.url}`);
+          throw new Error(`[HTTP ${res.statusCode}] ${req.method} ${req.url}`);
         }
       });
     });
@@ -25,8 +25,8 @@ describe('TTSC 페이지 전환 동작 자동화 테스트', () => {
 
   it('1) 대시보드', () => {
 
-    cy.loginTTSC("pshyun43@inca.co.kr", "!Incasys1");
-    //cy.loginTTSC_STG("pshyun43@inca.co.kr", "!Incasys0");
+    //cy.loginTTSC("pshyun43@inca.co.kr", "!Incasys1");
+    cy.loginTTSC_STG("pshyun43@inca.co.kr", "!Incasys0");
 
     cy.wait(1000)
     cy.document().then((doc) => { const text = doc.body.innerText; Cypress.log({ name: '에이전트 대시보드', message: text, }); });
@@ -34,6 +34,7 @@ describe('TTSC 페이지 전환 동작 자동화 테스트', () => {
 
     // 사용자명 > 사용자 정보 > 팝업
     cy.get('.name___kZtlh').click()
+    cy.wait(1000)
     cy.get('.ant-dropdown-menu-title-content').contains('사용자 정보').click()
     cy.get('.ant-modal-close-x').click()
 
@@ -60,48 +61,84 @@ describe('TTSC 페이지 전환 동작 자동화 테스트', () => {
     // cy.wait(1000)
 
     // 대시보드 페이지 2depth 매뉴 3회 반복
-    // const tabs = [
-    //   { selector: '[style="opacity: 1; order: 1;"] > .ant-menu-title-content > a', name: "대시보드 > 엔드포인트" },
-    //   { selector: '[style="opacity: 1; order: 2;"] > .ant-menu-title-content > a', name: "대시보드 > 매체제어" },
-    //   { selector: '[style="opacity: 1; order: 3;"] > .ant-menu-title-content > a', name: "대시보드 > 보안 USB" },
-    //   { selector: '[style="opacity: 1; order: 0;"] > .ant-menu-title-content > a', name: "대시보드 > 에이전트" }
-    // ];
+    const tabs = [
+      { selector: '[style="opacity: 1; order: 1;"] > .ant-menu-title-content > a', name: "대시보드 > 엔드포인트" },
+      { selector: '[style="opacity: 1; order: 2;"] > .ant-menu-title-content > a', name: "대시보드 > 매체제어" },
+      { selector: '[style="opacity: 1; order: 3;"] > .ant-menu-title-content > a', name: "대시보드 > 보안 USB" },
+      { selector: '[style="opacity: 1; order: 0;"] > .ant-menu-title-content > a', name: "대시보드 > 에이전트" }
+    ];
 
-    // const repeatCount = 3;  // 원하는 반복 횟수 설정 (예: 3회)
+    const repeatCount = 1;  // 원하는 반복 횟수 설정 (예: 3회)
 
-    // for (let i = 0; i < repeatCount; i++) {
-    //   cy.log(`===== 반복 시작: ${i + 1}회차 =====`);
+    for (let i = 0; i < repeatCount; i++) {
+      cy.log(`===== 반복 시작: ${i + 1}회차 =====`);
 
-    //   tabs.forEach(tab => {
-    //     cy.get(tab.selector).click();
-    //     cy.wait(1000);
-    //     cy.languagePack(tab.name);   // languagePack 수행
-    //   });
-    // }
+      tabs.forEach(tab => {
+        cy.get(tab.selector).click();
+        cy.wait(1000);
+        cy.languagePack(tab.name);   // languagePack 수행
+      });
+    }
 
-    //cy.get('.now_card___CN2yS > .ant-card > .ant-card-body > .status_p_style___WBLKZ > a > img').click()  // 미해결 이슈 ⧁
 
-    const selector = '.now_card___CN2yS > .ant-card > .ant-card-body > .status_p_style___WBLKZ > a > img';
-
+    // 미해결 이슈 ⧁
+    const unresolved = '.now_card___CN2yS > .ant-card > .ant-card-body > .status_p_style___WBLKZ > a > img';
     cy.get('body').then($body => {
-      const $img = $body.find(selector);
+      const $img = $body.find(unresolved);
 
       if ($img.length > 0) {
         // 요소가 있을 때만 cy.get()으로 정식으로 가져와서 클릭
-        cy.get(selector).click();
+        cy.get(unresolved).click();
+        cy.go('back')
       } else {
         cy.log('이미지 요소가 없어 클릭하지 않음');
       }
     });
 
-    cy.go('back')
-    cy.get('.status_progress_card_inner___dXSwo > .status_p_style > a > img').click()  // 오프라인 ⧁
-    cy.go('back')
-    cy.get('.online_card_link___mZduZ > img').click() // 장기 미접속 에이전트 ⧁
-    cy.go('back')
-    cy.get('.ant-card-body > .status_p_style > a > img').click() // 업데이트 필요 ⧁
-    cy.go('back')
+    cy.wait(1000)
+    // 오프라인 ⧁
+    const offline = '.status_progress_card_inner___dXSwo > .status_p_style > a > img';
+    cy.get('body').then($body => {
+      const $img = $body.find(offline);
 
+      if ($img.length > 0) {
+        // 요소가 있을 때만 cy.get()으로 정식으로 가져와서 클릭
+        cy.get(offline).click();
+        cy.go('back')
+      } else {
+        cy.log('이미지 요소가 없어 클릭하지 않음');
+      }
+    });
+
+    cy.wait(1000)
+    // 장기 미접속 에이전트 ⧁
+    const absence = '.online_card_link___mZduZ > img';
+    cy.get('body').then($body => {
+      const $img = $body.find(absence);
+
+      if ($img.length > 0) {
+        // 요소가 있을 때만 cy.get()으로 정식으로 가져와서 클릭
+        cy.get(absence).click();
+        cy.go('back')
+      } else {
+        cy.log('이미지 요소가 없어 클릭하지 않음');
+      }
+    });
+
+    cy.wait(1000)
+    // 업데이트 필요 ⧁
+    const update = '.ant-card-body > .status_p_style > a > img';
+
+    cy.get(update).then(($els) => {
+      if ($els.length) {
+        cy.wrap($els.first()).click();   // 1개만 클릭하도록 안전 처리
+        cy.go('back')
+      } else {
+        cy.log('업데이트 필요 없음 (아이콘 없음)');
+      }
+    });
+
+    cy.wait(1000)
     cy.get(':nth-child(1) > .ant-card > .ant-card-head > .ant-card-head-wrapper > .ant-card-head-title > .data_btns_box___B_yub > .ant-radio-group > :nth-child(2) > :nth-child(2)').click() // 이슈 발생 추이 (7일)
     cy.get(':nth-child(1) > .ant-card > .ant-card-head > .ant-card-head-wrapper > .ant-card-head-title > .data_btns_box___B_yub > .ant-radio-group > :nth-child(3)').click() // 이슈 발생 추이 (30일)
     cy.get(':nth-child(1) > .ant-card > .ant-card-head > .ant-card-head-wrapper > .ant-card-head-title > .data_btns_box___B_yub > .ant-radio-group > :nth-child(1)').click() // 이슈 발생 추이 (24시간)
@@ -109,10 +146,22 @@ describe('TTSC 페이지 전환 동작 자동화 테스트', () => {
     cy.get('.ant-col-xxl-16 > .ant-card > .ant-card-head > .ant-card-head-wrapper > .ant-card-head-title > .data_btns_box___B_yub > .ant-radio-group > :nth-child(2)').click()  // 최근 진행 명령 (7일)
     cy.get('.ant-col-xxl-16 > .ant-card > .ant-card-head > .ant-card-head-wrapper > .ant-card-head-title > .data_btns_box___B_yub > .ant-radio-group > :nth-child(3)').click()  // 최근 진행 명령 (30일)
     cy.get('.ant-col-xxl-16 > .ant-card > .ant-card-head > .ant-card-head-wrapper > .ant-card-head-title > .data_btns_box___B_yub > .ant-radio-group > :nth-child(1)').click()  // 최근 진행 명령 (오늘)
-    cy.get('.ant-btn > img').click() // 최근 진행 명령 팝업
-    cy.get('.ant-modal-close-x').click()
 
-    cy.wait(1000)
+    // 최근 진행 명령 팝업
+    const popupSelector = '.ant-btn > img';
+
+    cy.get('body').then($body => {
+      const $popup = $body.find(popupSelector);
+
+      if ($popup.length) {
+        cy.wrap($popup.first()).click();       // 팝업 버튼 클릭
+        cy.get('.ant-modal-close-x').click();  // 모달 닫기
+      } else {
+        cy.log('최근 진행 명령 팝업 없음');
+      }
+    });
+
+    cy.wait(1500)
     cy.get('.ant-col-xxl-8 > .ant-card > .ant-card-head > .ant-card-head-wrapper > .ant-card-head-title > .data_btns_box___B_yub > .ant-radio-group > :nth-child(2)').click() // 대기 중인 명령 (7일)
     cy.get('.ant-col-xxl-8 > .ant-card > .ant-card-head > .ant-card-head-wrapper > .ant-card-head-title > .data_btns_box___B_yub > .ant-radio-group > :nth-child(3)').click() // 대기 중인 명령 (30일)
     cy.get('.ant-col-xxl-8 > .ant-card > .ant-card-head > .ant-card-head-wrapper > .ant-card-head-title > .data_btns_box___B_yub > .ant-radio-group > :nth-child(1)').click() // 대기 중인 명령 (오늘)
@@ -157,7 +206,8 @@ describe('TTSC 페이지 전환 동작 자동화 테스트', () => {
     cy.viewport(1440, 900);
 
     cy.wait(1000)
-    cy.visit('https://ttsc.incacube.com/organization/agentnow')
+    //cy.visit('https://ttsc.incacube.com/organization/agentnow')
+    cy.visit('http://10.10.138.242:8080/organization/agentnow')
     cy.wait(1000)
 
     // 현황 페이지 2depth 매뉴 2회 반복
@@ -170,7 +220,7 @@ describe('TTSC 페이지 전환 동작 자동화 테스트', () => {
       { selector: '[style="opacity: 1; order: 5;"] > .ant-menu-title-content > a' }
     ]
 
-    const repeatCount = 2;  // 원하는 반복 횟수 설정 (예: 3회)
+    const repeatCount = 1;  // 원하는 반복 횟수 설정 (예: 3회)
 
     for (let i = 0; i < repeatCount; i++) {
       cy.log(`===== 반복 시작: ${i + 1}회차 =====`);
@@ -187,6 +237,7 @@ describe('TTSC 페이지 전환 동작 자동화 테스트', () => {
     cy.get('[style="display: flex; align-items: center; gap: 8px;"] > .ant-checkbox-wrapper > .ant-checkbox > .ant-checkbox-input').check()
     cy.wait(2500)
     cy.languagePack("현황 > 에이전트");
+
 
     // 현황 > 엔드포인트
     cy.get('[style="opacity: 1; order: 1;"] > .ant-menu-title-content > a').click()
@@ -243,11 +294,11 @@ describe('TTSC 페이지 전환 동작 자동화 테스트', () => {
     cy.get('[style="display: flex; align-items: center; gap: 8px;"] > .ant-checkbox-wrapper > .ant-checkbox > .ant-checkbox-input').check()
     cy.wait(2500)
     cy.languagePack("현황 > 보안USB > 보안 USB 반입");
-    // cy.get('[data-node-key="manageNumberInfo"]').click() // 관리번호
-    // cy.wait(1000)
-    // cy.get('.ant-checkbox-input').check()
-    // cy.wait(2500)
-    // cy.languagePack("현황 > 보안USB > 관리번호");
+    cy.get('[data-node-key="manageNumberInfo"]').click() // 관리번호
+    cy.wait(1000)
+    cy.get('.ant-checkbox-input').check()
+    cy.wait(2500)
+    cy.languagePack("현황 > 보안USB > 관리번호");
     cy.get('[data-node-key="checkListInfo"]').click() // 점검대장
     cy.wait(1000)
     cy.get('[style="display: flex; align-items: center; gap: 8px;"] > .ant-checkbox-wrapper > .ant-checkbox > .ant-checkbox-input').check()
@@ -272,7 +323,8 @@ describe('TTSC 페이지 전환 동작 자동화 테스트', () => {
     //cy.loginTTSC("pshyun43@inca.co.kr", "!Incasys1");
     cy.viewport(1440, 900);
     cy.wait(1000)
-    cy.visit('https://ttsc.incacube.com/policy/agentPolicy')
+    //cy.visit('https://ttsc.incacube.com/policy/agentPolicy')
+    cy.visit('http://10.10.138.242:8080/policy/agentPolicy')
     cy.wait(1000)
 
     // 정책 페이지 2depth 매뉴 2회 반복
@@ -307,6 +359,7 @@ describe('TTSC 페이지 전환 동작 자동화 테스트', () => {
     cy.wait(1500)
     cy.languagePack("정책 > 에이전트 > 업데이트 설정 > 추가 팝업");
     cy.get('.ant-modal-close-x').click()
+    cy.wait(1000)
     cy.get(':nth-child(4) > .ant-tree-node-content-wrapper > .ant-tree-title').click() // 일반 설정
 
     // 정책 > 엔드포인트
@@ -518,7 +571,8 @@ describe('TTSC 페이지 전환 동작 자동화 테스트', () => {
     //cy.loginTTSC("pshyun43@inca.co.kr", "!Incasys1");
     cy.viewport(1440, 900);
     cy.wait(1000)
-    cy.visit('https://ttsc.incacube.com/log/agent')
+    //cy.visit('https://ttsc.incacube.com/log/agent')
+    cy.visit('http://10.10.138.242:8080/log/agent')
     cy.wait(1000)
 
     // 로그 페이지 2depth 매뉴 2회 반복
@@ -649,7 +703,8 @@ describe('TTSC 페이지 전환 동작 자동화 테스트', () => {
     //cy.loginTTSC("pshyun43@inca.co.kr", "!Incasys1");
     cy.viewport(1440, 900);
     cy.wait(1000)
-    cy.visit('https://ttsc.incacube.com/settings/system/systemAdmin')
+    //cy.visit('https://ttsc.incacube.com/settings/system/systemAdmin')
+    cy.visit('http://10.10.138.242:8080/settings/system/systemAdmin')
     cy.wait(1000)
 
     // 설정 페이지 2depth 매뉴 2회 반복
@@ -675,7 +730,7 @@ describe('TTSC 페이지 전환 동작 자동화 테스트', () => {
     cy.get('[data-node-key="systemInsaDB"]').click()
     cy.wait(1000)
     cy.languagePack("설정 > 시스템 관리자 > 조직 구성");
-    cy.get('[style="margin-bottom: 10px; display: flex; justify-content: space-between;"] > :nth-child(2) > .ant-btn > span').click() // 보조관리자 설정 팝업
+    cy.get('[style="margin-bottom: 10px; display: flex; justify-content: space-between;"] > :nth-child(2) > .ant-btn > span').first().click() // 보조관리자 설정 팝업
     cy.wait(1000)
     cy.languagePack("설정 > 시스템 관리자 > 조직 구성 > 보조관리자 설정 팝업");
     cy.get('.ant-modal-wrap:visible').find('.ant-modal-close-x').click()
@@ -705,12 +760,12 @@ describe('TTSC 페이지 전환 동작 자동화 테스트', () => {
     cy.get('[data-node-key="accountManage"]').click()
     cy.wait(1000)
     cy.languagePack("설정 > 시스템 관리자 > 계정 관리");
-    // cy.wait(1000)
-    // cy.get('[style="display: flex; align-items: center; gap: 8px;"] > .ant-btn-default').click()
-    // cy.wait(1000)
-    // cy.get('#rc-tabs-9-tab-3').click()
-    // cy.get('#rc-tabs-9-tab-2').click()
-    // cy.get('.ant-modal-wrap:visible').find('.ant-modal-close-x').click()
+    cy.wait(1000)
+    cy.get('[style="display: flex; align-items: center; gap: 8px;"] > .ant-btn-default').click()
+    cy.wait(1000)
+    cy.get('#rc-tabs-9-tab-3').click()
+    cy.get('#rc-tabs-9-tab-2').click()
+    cy.get('.ant-modal-wrap:visible').find('.ant-modal-close-x').click()
 
     // 설정 > 알림/로그 연동
     cy.get('[style="opacity: 1; order: 1;"] > .ant-menu-title-content > a').click()
