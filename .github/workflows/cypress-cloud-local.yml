@@ -1,0 +1,51 @@
+name: Cypress E2E (local run + Cloud record)
+
+on:
+  push:
+    branches: [ main, develop ]
+  pull_request:
+
+jobs:
+  cypress-run:
+    # 내부망에 붙어 있는 self-hosted 러너에 tag를 달아두고 사용
+    runs-on: self-hosted
+
+    env:
+      # Cypress Cloud record key - GitHub Secrets에서 가져오기
+      CYPRESS_RECORD_KEY: ${{ secrets.CYPRESS_RECORD_KEY }}
+      # 필요하다면 NODE_ENV 등 다른 env도 여기 정의 가능
+      # NODE_ENV: test
+
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v4
+
+      - name: Use Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'   # 프로젝트 Node 버전에 맞춰 조정
+
+      - name: Install dependencies
+        run: npm ci
+
+      # 선택: 서버를 이 러너에서 직접 띄워야 한다면 여기서 start
+      # - name: Start app server
+      #   run: |
+      #     npm run start:test &
+      #     npx wait-on http://10.10.138.242:8080/user/login
+
+      - name: Run Cypress (record to Cloud)
+        run: |
+          npx cypress run --record
+        # 브라우저 종류 지정 예시:
+        # run: npx cypress run --record --browser chrome
+
+      # 실패했을 때 영상/스크린샷도 아티팩트로 남기고 싶다면:
+      - name: Upload Cypress artifacts (on failure)
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cypress-artifacts
+          path: |
+            cypress/videos
+            cypress/screenshots
