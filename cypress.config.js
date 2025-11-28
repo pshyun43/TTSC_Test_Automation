@@ -11,9 +11,8 @@ const path = require("path");
 
 
 module.exports = defineConfig({
+  projectId: "4zo5ec",
   e2e: {
-    projectId: "4zo5ec",
-    baseUrl: "http://10.10.138.242:8080", // 내부망 서버
     //retries: 2, // 실패 시 2번까지 재시도
     env: {
       //연동하는 DB의 정보
