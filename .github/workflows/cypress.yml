@@ -21,5 +21,7 @@ jobs:
           npx cypress run --record \
             --spec "cypress/e2e/TTSC_Auto.cy.js" \
             --group "TTSC_LIVE" \
-            --ci-build-id "TTSC_LIVE_RUN_$(Get-Date -f yyyyMMdd_HHmm)" --tag "TTSC,LIVE" \
+            --ci-build-id "TTSC_LIVE_RUN_${{ github.run_id }}_${{ github.run_attempt }}" \
             --tag "TTSC,LIVE"
+        env:
+          CYPRESS_RECORD_KEY: ${{ secrets.CYPRESS_RECORD_KEY }}  # 🔑 Cloud 기록용
