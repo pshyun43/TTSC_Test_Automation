@@ -763,8 +763,8 @@ describe('TTSC 페이지 전환 동작 자동화 테스트', () => {
     cy.wait(1000)
     cy.get('[style="display: flex; align-items: center; gap: 8px;"] > .ant-btn-default').click()
     cy.wait(1000)
-    cy.get('#rc-tabs-9-tab-3').click()
-    cy.get('#rc-tabs-9-tab-2').click()
+    cy.get('.ant-pro-card-tabs > .ant-tabs > .ant-tabs-nav > .ant-tabs-nav-wrap > .ant-tabs-nav-list').find('.ant-tabs-tab-btn').eq(1).click(); // 두번째 탭
+    cy.get('.ant-pro-card-tabs > .ant-tabs > .ant-tabs-nav > .ant-tabs-nav-wrap > .ant-tabs-nav-list').find('.ant-tabs-tab-btn').eq(2).click(); // 세번째 탭
     cy.get('.ant-modal-wrap:visible').find('.ant-modal-close-x').click()
 
     // 설정 > 알림/로그 연동
