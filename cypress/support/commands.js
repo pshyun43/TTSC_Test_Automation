@@ -87,7 +87,7 @@ Cypress.Commands.add('loginTTSC_STG', (username, password) => {
   } else {
     cy.get('#password').type(password);
   }
-
+  cy.wait(1000)
   cy.get('.ant-btn').click();  // 로그인 버튼 클릭
 });
 
