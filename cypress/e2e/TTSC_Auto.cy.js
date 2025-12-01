@@ -25,8 +25,8 @@ describe('TTSC 페이지 전환 동작 자동화 테스트', () => {
 
   it('1) 대시보드', () => {
 
-    //cy.loginTTSC("pshyun43@inca.co.kr", "!Incasys1");
-    cy.loginTTSC_STG("pshyun43@inca.co.kr", "!Incasys0");
+    cy.loginTTSC("pshyun43@inca.co.kr", "!Incasys1");
+    //cy.loginTTSC_STG("pshyun43@inca.co.kr", "!Incasys0");
 
     cy.wait(1000)
     cy.document().then((doc) => { const text = doc.body.innerText; Cypress.log({ name: '에이전트 대시보드', message: text, }); });
@@ -206,8 +206,8 @@ describe('TTSC 페이지 전환 동작 자동화 테스트', () => {
     cy.viewport(1440, 900);
 
     cy.wait(1000)
-    //cy.visit('https://ttsc.incacube.com/organization/agentnow')
-    cy.visit('http://10.10.138.242:8080/organization/agentnow')
+    cy.visit('https://ttsc.incacube.com/organization/agentnow')
+    //cy.visit('http://10.10.138.242:8080/organization/agentnow')
     cy.wait(1000)
 
     // 현황 페이지 2depth 매뉴 2회 반복
@@ -323,8 +323,8 @@ describe('TTSC 페이지 전환 동작 자동화 테스트', () => {
     //cy.loginTTSC("pshyun43@inca.co.kr", "!Incasys1");
     cy.viewport(1440, 900);
     cy.wait(1000)
-    //cy.visit('https://ttsc.incacube.com/policy/agentPolicy')
-    cy.visit('http://10.10.138.242:8080/policy/agentPolicy')
+    cy.visit('https://ttsc.incacube.com/policy/agentPolicy')
+    //cy.visit('http://10.10.138.242:8080/policy/agentPolicy')
     cy.wait(1000)
 
     // 정책 페이지 2depth 매뉴 2회 반복
@@ -571,8 +571,8 @@ describe('TTSC 페이지 전환 동작 자동화 테스트', () => {
     //cy.loginTTSC("pshyun43@inca.co.kr", "!Incasys1");
     cy.viewport(1440, 900);
     cy.wait(1000)
-    //cy.visit('https://ttsc.incacube.com/log/agent')
-    cy.visit('http://10.10.138.242:8080/log/agent')
+    cy.visit('https://ttsc.incacube.com/log/agent')
+    //cy.visit('http://10.10.138.242:8080/log/agent')
     cy.wait(1000)
 
     // 로그 페이지 2depth 매뉴 2회 반복
@@ -703,8 +703,8 @@ describe('TTSC 페이지 전환 동작 자동화 테스트', () => {
     //cy.loginTTSC("pshyun43@inca.co.kr", "!Incasys1");
     cy.viewport(1440, 900);
     cy.wait(1000)
-    //cy.visit('https://ttsc.incacube.com/settings/system/systemAdmin')
-    cy.visit('http://10.10.138.242:8080/settings/system/systemAdmin')
+    cy.visit('https://ttsc.incacube.com/settings/system/systemAdmin')
+    //cy.visit('http://10.10.138.242:8080/settings/system/systemAdmin')
     cy.wait(1000)
 
     // 설정 페이지 2depth 매뉴 2회 반복
