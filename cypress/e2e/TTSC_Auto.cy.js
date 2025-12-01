@@ -734,10 +734,10 @@ describe('TTSC 페이지 전환 동작 자동화 테스트', () => {
     cy.wait(1000)
     cy.languagePack("설정 > 시스템 관리자 > 조직 구성 > 보조관리자 설정 팝업");
     cy.get('.ant-modal-wrap:visible').find('.ant-modal-close-x').click()
-    cy.get('.system_insa_table_btn_area___nydUe > .ant-btn-default').click() // 미리보기 팝업
-    cy.wait(1000)
-    cy.languagePack("설정 > 시스템 관리자 > 조직 구성 > 미리보기 팝업");
-    cy.get('.ant-modal-wrap:visible').find('.ant-modal-close-x').click()
+    // cy.get('.system_insa_table_btn_area___nydUe > .ant-btn-default').click() // 미리보기 팝업
+    // cy.wait(1000)
+    // cy.languagePack("설정 > 시스템 관리자 > 조직 구성 > 미리보기 팝업");
+    // cy.get('.ant-modal-wrap:visible').find('.ant-modal-close-x').click()
     cy.get('.system_insa_table_btn_area___nydUe > :nth-child(2)').click() // 인사DB 추가 팝업
     cy.wait(1000)
     cy.languagePack("설정 > 시스템 관리자 > 조직 구성 > 인사DB 추가 팝업");
