@@ -7,17 +7,14 @@ on:
 
 jobs:
   cypress-run:
-    runs-on: self-hosted
+    runs-on: ubuntu-latest
 
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
       - name: Install dependencies
-        shell: powershell
-        run: |
-          Set-ExecutionPolicy Bypass -Scope Process -Force
-          npm ci
+        run: npm ci
 
       - name: Cypress run
         run: |
