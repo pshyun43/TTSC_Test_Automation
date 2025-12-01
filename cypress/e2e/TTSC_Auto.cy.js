@@ -28,7 +28,7 @@ describe('TTSC 페이지 전환 동작 자동화 테스트', () => {
     cy.loginTTSC("pshyun43@inca.co.kr", "!Incasys1");
     //cy.loginTTSC_STG("pshyun43@inca.co.kr", "!Incasys0");
 
-    cy.wait(2000)
+    cy.wait(1000)
     cy.document().then((doc) => { const text = doc.body.innerText; Cypress.log({ name: '에이전트 대시보드', message: text, }); });
     cy.languagePack(); // 처리되지 않은 언어팩 확인 및 리스트 출력
 
