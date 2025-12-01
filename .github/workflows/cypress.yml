@@ -17,16 +17,9 @@ jobs:
         run: npm ci
 
       - name: Cypress run
-        uses: cypress-io/github-action@v6
-        env:
-          CYPRESS_RECORD_KEY: ${{ secrets.CYPRESS_RECORD_KEY }}  # 🔑 Cloud 기록용
-        with:
-          record: true                     # Cloud에 기록
-          config-file: cypress.config.js   # 현재 config 강제 사용
-          # ⚠️ start / wait-on 없음 (서버 안 띄움)
-        run: >
-          npx cypress run --record
-          --spec "cypress/e2e/TTSC_Auto.cy.js"
-          --group "TTSC_LIVE"
-          --ci-build-id "TTSC_LIVE_RUN_$(Get-Date -f yyyyMMdd_HHmm)"
-          --tag "TTSC,LIVE"
+        run: |
+          npx cypress run --record \
+            --spec "cypress/e2e/TTSC_Auto.cy.js" \
+            --group "TTSC_LIVE" \
+            --ci-build-id "TTSC_LIVE_RUN_$(Get-Date -f yyyyMMdd_HHmm)" --tag "TTSC,LIVE" \
+            --tag "TTSC,LIVE"
