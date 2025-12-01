@@ -24,7 +24,7 @@ describe('TTSC 페이지 전환 동작 자동화 테스트', () => {
   });
 
   it('1) 대시보드', () => {
-
+    //TEST
     cy.loginTTSC("pshyun43@inca.co.kr", "!Incasys1");
     //cy.loginTTSC_STG("pshyun43@inca.co.kr", "!Incasys0");
 
