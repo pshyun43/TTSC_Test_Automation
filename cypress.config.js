@@ -13,6 +13,7 @@ const path = require("path");
 module.exports = defineConfig({
   projectId: "4zo5ec",
   e2e: {
+    testIsolation: true,  // 매우 강력 — 테스트 간 세션 공유 X
     //retries: 2, // 실패 시 2번까지 재시도
     env: {
       //연동하는 DB의 정보
