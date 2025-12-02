@@ -19,6 +19,8 @@ require('cypress-skip-test');
 // 다운로드 관련 명령어 추가
 require('cypress-downloadfile/lib/downloadFileCommand');
 
+let baseUrl = null;
+
 //로그인 동작 재사용(TTS)
 Cypress.Commands.add('login', (username, password) => {
   cy.viewport(1440, 900);  // 화면 크기 설정
@@ -48,6 +50,7 @@ Cypress.Commands.add('loginTTSC', (username, password) => {
   cy.viewport(1440, 900);  // 화면 크기 설정
   cy.clearCookies();
   cy.clearLocalStorage();
+  baseUrl = "https://ttsc.incacube.com";
   cy.visit('https://ttsc.incacube.com/user/login');  // TTSC 콘솔 접속
 
   // username이 undefined이면 빈 문자열로 처리, 빈 문자열이면 필드를 클리어
@@ -72,6 +75,7 @@ Cypress.Commands.add('loginTTSC_STG', (username, password) => {
   cy.viewport(1440, 900);  // 화면 크기 설정
   cy.clearCookies();
   cy.clearLocalStorage();
+  baseUrl = "http://10.10.138.242:8080";
   cy.visit('http://10.10.138.242:8080/user/login');  // TTSC_STG 콘솔 접속
 
   // username이 undefined이면 빈 문자열로 처리, 빈 문자열이면 필드를 클리어
@@ -89,6 +93,10 @@ Cypress.Commands.add('loginTTSC_STG', (username, password) => {
   }
   cy.wait(1000)
   cy.get('.ant-btn').click();  // 로그인 버튼 클릭
+});
+
+Cypress.Commands.add("chooseVisit", (path) => {
+  cy.visit(`${baseUrl}${path}`);
 });
 
 Cypress.Commands.add("selectAndValidateFilter", (filterDropdownSelector, filterOptionSelector, tableCheckText) => {
