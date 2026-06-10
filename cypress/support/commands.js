@@ -215,6 +215,9 @@ const NUM_DOTS_ONLY = /^[\d.]+$/;
 const languagePackIssues = [];
 
 Cypress.Commands.add('languagePack', (pageName = "현재 페이지") => {
+  // 페이지 스캔 시 화면에 표시된 에러 UI도 함께 감지
+  cy.checkUiErrors(pageName);
+
   return cy.document().then((doc) => {
     const text = doc.body.innerText;
 
@@ -289,6 +292,128 @@ Cypress.Commands.add('languagePack', (pageName = "현재 페이지") => {
 
 Cypress.Commands.add('getLanguagePackIssues', () => {
   return languagePackIssues;
+});
+
+// =====================================================================
+// 에러 탐지 (Error Detection)
+//
+// 수집 항목:
+//   1) uncaught:exception : 테스트 대상 앱 내부에서 발생한 JS 런타임 에러
+//   2) console.error      : 앱이 브라우저 콘솔에 출력한 에러
+//   3) http               : HTTP 4xx/5xx 응답 (beforeEach에서 자동 감시 등록)
+//   4) ui                 : 화면에 표시된 에러 UI (ant-design message/notification/result)
+//                           → cy.languagePack() 호출 시 자동으로 함께 검사됨
+//
+// 동작 방식:
+//   - 테스트 중에는 기록만 하고, afterEach에서 테스트별 에러를 일괄 로그 출력
+//   - 스펙 파일의 after()에서 cy.getDetectedErrors()로 전체 누적 목록 출력 가능
+//
+// 옵션 (cypress.config.js env 또는 --env 로 설정):
+//   - failOnUncaughtException=false : 앱 JS 에러를 기록만 하고 테스트는 계속 진행
+//                                     (기본값: Cypress 기본 동작 = 테스트 실패)
+//   - failOnDetectedErrors=true     : 탐지된 에러가 1건이라도 있으면 해당 테스트 실패 처리
+//                                     (기본값: 기록/로그만 남김)
+// =====================================================================
+
+// 화면 에러 UI로 판단할 셀렉터 목록 (필요 시 추가)
+const ERROR_UI_SELECTORS =
+  '.ant-message-error, .ant-notification-notice-error, .ant-result-error, .ant-result-500';
+
+const detectedErrors = []; // { test, type, message, time }
+let currentTestTitle = '(테스트 시작 전)';
+
+const recordError = (type, message) => {
+  const msg = String(message).slice(0, 500); // 너무 긴 메시지는 잘라서 기록
+
+  // 같은 테스트 내 동일 에러 중복 기록 방지
+  const duplicated = detectedErrors.some(
+    (e) => e.test === currentTestTitle && e.type === type && e.message === msg
+  );
+  if (duplicated) return;
+
+  detectedErrors.push({
+    test: currentTestTitle,
+    type,
+    message: msg,
+    time: new Date().toISOString(),
+  });
+  console.error(`[에러 탐지][${type}] ${msg}`);
+};
+
+// 1) 앱 내부 uncaught exception 기록
+Cypress.on('uncaught:exception', (err) => {
+  recordError('uncaught:exception', err.message);
+
+  // failOnUncaughtException=false 면 기록만 하고 테스트는 계속 진행
+  if (Cypress.env('failOnUncaughtException') === false) {
+    return false;
+  }
+  // 기본값: Cypress 기본 동작 유지 (테스트 실패)
+});
+
+// 2) 앱이 출력하는 console.error 수집
+Cypress.on('window:before:load', (win) => {
+  const originalError = win.console.error;
+  win.console.error = (...args) => {
+    recordError(
+      'console.error',
+      args.map((a) => (a instanceof Error ? a.message : String(a))).join(' ')
+    );
+    originalError.apply(win.console, args);
+  };
+});
+
+// 3) HTTP 4xx/5xx 응답 감시 (intercept는 테스트마다 초기화되므로 beforeEach에서 등록해야 함)
+Cypress.Commands.add('monitorHttpErrors', () => {
+  cy.intercept({ url: '**', middleware: true }, (req) => {
+    req.on('response', (res) => {
+      if (res.statusCode >= 400) {
+        recordError('http', `[HTTP ${res.statusCode}] ${req.method} ${req.url}`);
+      }
+    });
+  });
+});
+
+// 4) 화면에 표시된 에러 UI 감지 (languagePack에서 자동 호출, 단독 호출도 가능)
+Cypress.Commands.add('checkUiErrors', (pageName = '현재 페이지') => {
+  cy.get('body', { log: false }).then(($body) => {
+    const $err = $body.find(ERROR_UI_SELECTORS).filter(':visible');
+    if ($err.length) {
+      recordError('ui', `[${pageName}] 화면 에러 표시 ${$err.length}건: ${$err.text().trim().slice(0, 200)}`);
+    }
+  });
+});
+
+// 누적된 에러 목록 반환 (스펙의 after() 요약용)
+Cypress.Commands.add('getDetectedErrors', () => {
+  return cy.wrap(detectedErrors, { log: false });
+});
+
+// === 전역 훅: 모든 테스트에 에러 감시 자동 적용 ===
+beforeEach(function () {
+  currentTestTitle = this.currentTest.title;
+  cy.monitorHttpErrors();
+});
+
+afterEach(function () {
+  const errors = detectedErrors.filter((e) => e.test === this.currentTest.title);
+  if (errors.length === 0) return;
+
+  Cypress.log({
+    name: 'ERROR_DETECTION',
+    message:
+      `⚠ [${this.currentTest.title}] 탐지된 에러 ${errors.length}건\n` +
+      errors.map((e) => `- (${e.type}) ${e.message}`).join('\n'),
+    consoleProps: () => ({ errors }),
+  });
+
+  // 옵션이 켜져 있으면 에러 탐지 시 테스트 실패 처리
+  if (Cypress.env('failOnDetectedErrors') && this.currentTest.state !== 'failed') {
+    throw new Error(
+      `에러 탐지 ${errors.length}건: ` +
+      errors.map((e) => `(${e.type}) ${e.message}`).join(' / ')
+    );
+  }
 });
 
 //

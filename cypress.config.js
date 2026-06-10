@@ -13,7 +13,6 @@ const path = require("path");
 module.exports = defineConfig({
   projectId: "4zo5ec",
   e2e: {
-    testIsolation: true,  // 매우 강력 — 테스트 간 세션 공유 X
     //retries: 2, // 실패 시 2번까지 재시도
     env: {
       //연동하는 DB의 정보
@@ -30,7 +29,7 @@ module.exports = defineConfig({
     defaultCommandTimeout: 10000, // 타임아웃 증가
 
     supportFile: "cypress/support/commands.js",
-    testIsolation: false,
+    testIsolation: false, // 테스트 간 세션 공유 (테스트 1의 로그인 세션을 2~5에서 재사용)
     setupNodeEvents(on, config) {
       on("task", {
 
