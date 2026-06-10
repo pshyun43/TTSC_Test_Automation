@@ -13,7 +13,9 @@ const path = require("path");
 module.exports = defineConfig({
   projectId: "4zo5ec",
   e2e: {
-    testIsolation: true,  // 매우 강력 — 테스트 간 세션 공유 X
+    // testIsolation 키가 true/false로 중복 선언되어 있었음 — 실제 적용값(false)만 남김.
+    // 로그인 세션을 테스트 간 공유하는 현재 시나리오 구조상 false 필요.
+    testIsolation: false,
     //retries: 2, // 실패 시 2번까지 재시도
     env: {
       //연동하는 DB의 정보
@@ -30,7 +32,6 @@ module.exports = defineConfig({
     defaultCommandTimeout: 10000, // 타임아웃 증가
 
     supportFile: "cypress/support/commands.js",
-    testIsolation: false,
     setupNodeEvents(on, config) {
       on("task", {
 

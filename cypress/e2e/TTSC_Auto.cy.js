@@ -1,65 +1,8 @@
 describe('TTSC E2E 자동화 테스트', () => {
 
-  // === 전역 에러 핸들러 & 실패 캡처 ===
-  Cypress.on('uncaught:exception', (err) => {
-    const message = err.message || '';
-
-    console.error('Uncaught exception:', message);
-
-    // 알려진 간헐 오류만 무시
-    if (
-      message.includes("Cannot read properties of undefined (reading 'code')") ||
-      message.includes('AxiosError: Network Error') ||
-      message.includes('Network Error')
-    ) {
-      return false;
-    }
-  });
-
-  beforeEach(() => {
-    const IGNORE_URLS = [
-      'postnav-edge.smartscreen.microsoft.com',
-      'smartscreen.microsoft.com',
-      'android.clients.google.com/c2dm',
-    ];
-
-    cy.intercept({ url: '**', middleware: true }, (req) => {
-      req.on('response', (res) => {
-        const url = req.url;
-
-        // 예외 1: 중복 로그인 400 → 허용
-        // 중복 로그인은 예외 처리 했는데 비밀번호 만료는 귀찮아서 예외 처리 안했어요....비밀번호 만료 팝업 뜨면 수동으로 비밀번호 변경 후 진행 하세요
-        if (
-          res.statusCode === 400 &&
-          url.includes('/tachyon/api/users/gettoken')
-        ) {
-          console.warn('[허용된 400] 중복 로그인 추정:', req.method, url);
-          return;
-        }
-
-        // 예외 2: 구글 푸시 등록 429 → 허용 (자동화 봇이 너무 많은 페이지를 단시간에 요청할 경우 가끔 발생....버그는 아님)
-        if (
-          res.statusCode === 429 &&
-          url.includes('android.clients.google.com/c2dm/register3')
-        ) {
-          console.warn('[허용된 429] FCM/C2DM 등록 과다 요청:', req.method, url);
-          return;
-        }
-
-        // 예외 3: SmartScreen 기능에 따른 특정 토큰 요구 실패에 대한 예외 처리 (Edge 브라우저만 해당)
-        if (IGNORE_URLS.some(host => req.url.includes(host))) {
-          return;
-        }
-
-        // 버그가 아니라고 판단되는 HTTP 응답코드를 여기에다가 예외 처리 해주시면 됩니다.
-
-        // 나머지 4xx/5xx는 여전히 전역 에러 처리
-        if (res.statusCode >= 400) {
-          throw new Error(`[HTTP ${res.statusCode}] ${req.method} ${url}`);
-        }
-      });
-    });
-  });
+  // 전역 에러 탐지(HTTP 4xx/5xx, 페이지 JS 예외, 콘솔 에러)는
+  // cypress/support/errorDetection.js 에서 모든 테스트에 자동 적용된다.
+  // 허용할 응답/에러 추가도 해당 파일의 허용 목록에서 관리한다.
 
   describe('1) 로그인', () => {
     it('1-1) 빈값으로 로그인 시 아이디/비밀번호 validation 실패 메시지가 표시된다', () => {
@@ -703,18 +646,9 @@ describe('TTSC E2E 자동화 테스트', () => {
       cy.wait(1000);
     });
 
-    const clickIfExists = (selector, onFound, emptyMessage) => {
-      cy.get('body').then(($body) => {
-        const $el = $body.find(selector).filter(':visible');
-
-        if ($el.length > 0) {
-          cy.wrap($el.first()).click({ force: true });
-          onFound();
-        } else {
-          cy.log(emptyMessage);
-        }
-      });
-    };
+    // 커스텀 명령 cy.clickIfExists 사용 (commands.js)
+    const clickIfExists = (selector, onFound, emptyMessage) =>
+      cy.clickIfExists(selector, onFound, emptyMessage);
 
     it('6-1) 보안USB 대시보드 언어팩을 확인한다', () => {
       cy.document().then((doc) => {
@@ -978,46 +912,9 @@ describe('TTSC E2E 자동화 테스트', () => {
       cy.languagePack(PAGE_DESC);
     });
 
-    const getTargetCell = () => {
-      return cy.get('.ant-table-body tr').then(($rows) => {
-        if ($rows.length <= 1) {
-          cy.log('사용자 행이 없어 테스트 스킵');
-          return cy.wrap(null);
-        }
-
-        const $cells = $rows.eq(1).find('td');
-
-        if ($cells.length <= 5) {
-          cy.log('대상 컬럼이 없어 테스트 스킵');
-          return cy.wrap(null);
-        }
-
-        return cy.wrap($cells.eq(5));
-      });
-    };
-
-    const runContextMenuAction = (itemIndex, desc, needLeftClick = false) => {
-      cy.wait(2000)
-      getTargetCell().then(($cell) => {
-        if (!$cell || !$cell.length) {
-          cy.log('사용자 없으므로 컨텍스트 메뉴 테스트 스킵');
-          return;
-        }
-
-        if (needLeftClick) {
-          cy.wrap($cell).click({ force: true });
-        }
-
-        cy.wrap($cell).rightclick({ force: true });
-        cy.get('.react-contexify__submenu .react-contexify__item')
-          .eq(itemIndex)
-          .click({ force: true });
-
-        cy.wait(1000);
-        cy.languagePack(desc);
-        cy.closeModalAndWait();
-      });
-    };
+    // 커스텀 명령 cy.runContextMenuAction 사용 (commands.js)
+    const runContextMenuAction = (itemIndex, desc, needLeftClick = false) =>
+      cy.runContextMenuAction(itemIndex, desc, { needLeftClick });
 
     it('8-1) 페이지 진입 확인', () => {
       cy.languagePack(PAGE_DESC);
@@ -1118,7 +1015,6 @@ describe('TTSC E2E 자동화 테스트', () => {
 
   describe('9) 현황 - 엔드포인트', () => {
     const PAGE_DESC = '현황 > 엔드포인트';
-    const CELL_SELECTOR = '.ant-table-body tr:nth-child(2) td:nth-child(6)';
     const ipLinkSelector = '.ant-table-body a[href]';
 
     beforeEach(() => {
@@ -1133,38 +1029,9 @@ describe('TTSC E2E 자동화 테스트', () => {
       cy.languagePack(PAGE_DESC);
     });
 
-    const existsTargetCell = () => {
-      return cy.get('body').then(($body) => {
-        const $cell = $body.find(CELL_SELECTOR);
-        return $cell.length > 0;
-      });
-    };
-
-    const runContextMenuAction = (itemIndex, desc, needLeftClick = false) => {
-      cy.wait(2000)
-      existsTargetCell().then((exists) => {
-        if (!exists) {
-          cy.log('사용자 없으므로 컨텍스트 메뉴 테스트 스킵');
-          return;
-        }
-
-        cy.get(CELL_SELECTOR).then(($cell) => {
-          if (needLeftClick) {
-            cy.wrap($cell).click({ force: true });
-          }
-
-          cy.wrap($cell).rightclick({ force: true });
-
-          cy.get('.react-contexify__submenu .react-contexify__item')
-            .eq(itemIndex)
-            .click({ force: true });
-
-          cy.wait(1000);
-          cy.languagePack(desc);
-          cy.get('.ant-modal-close-x:visible').click();
-        });
-      });
-    };
+    // 커스텀 명령 cy.runContextMenuAction 사용 (commands.js)
+    const runContextMenuAction = (itemIndex, desc, needLeftClick = false) =>
+      cy.runContextMenuAction(itemIndex, desc, { needLeftClick });
 
     it('9-1) 페이지 진입 확인', () => {
       cy.languagePack(PAGE_DESC);
@@ -1207,11 +1074,6 @@ describe('TTSC E2E 자동화 테스트', () => {
   });
 
   describe('10) 현황 - 매체제어', () => {
-    const CHECKBOX_SELECTOR =
-      '[style="display: flex; align-items: center; gap: 8px;"] > .ant-checkbox-wrapper';
-
-    const CELL_SELECTOR = '.ant-table-body tr:nth-child(2) td:nth-child(6)';
-
     beforeEach(() => {
       // cy.loginTTSC("pshyun43@inca.co.kr", "!Incasys2");
       cy.viewport(1440, 900);
@@ -1219,75 +1081,17 @@ describe('TTSC E2E 자동화 테스트', () => {
       cy.chooseVisit('/organization/agentnow');
     });
 
-    const existsTargetCell = (cellSelector = CELL_SELECTOR) => {
-      return cy.get('body').then(($body) => {
-        const $cell = $body.find(cellSelector);
-        return $cell.length > 0;
+    // 커스텀 명령 cy.runContextMenuAction / cy.runConfirmContextMenuAction 사용 (commands.js)
+    const runContextMenuAction = (itemIndex, desc, needLeftClick = false) =>
+      cy.runContextMenuAction(itemIndex, desc, { needLeftClick });
+
+    const runAllowAction = (desc) =>
+      cy.runConfirmContextMenuAction(':nth-child(1) > .react-contexify__item__content', desc);
+
+    const runBlockAction = (desc) =>
+      cy.runConfirmContextMenuAction(':nth-child(2) > .react-contexify__item__content', desc, {
+        needLeftClick: false,
       });
-    };
-
-    const runContextMenuAction = (itemIndex, desc, needLeftClick = false) => {
-      cy.wait(2000)
-      existsTargetCell().then((exists) => {
-        if (!exists) {
-          cy.log('사용자 없으므로 컨텍스트 메뉴 테스트 스킵');
-          return;
-        }
-
-        cy.get(CELL_SELECTOR).then(($cell) => {
-          if (needLeftClick) {
-            cy.wrap($cell).click({ force: true });
-          }
-
-          cy.wrap($cell).rightclick({ force: true });
-
-          cy.get('.react-contexify__submenu .react-contexify__item')
-            .eq(itemIndex)
-            .click({ force: true });
-
-          cy.wait(1000);
-          cy.languagePack(desc);
-          cy.get('.ant-modal-close-x:visible').click({ force: true });
-        });
-      });
-    };
-
-    const runAllowAction = (desc, cellSelector = CELL_SELECTOR) => {
-      existsTargetCell(cellSelector).then((exists) => {
-        if (!exists) {
-          cy.log('대상 셀 없음 → 허용 테스트 스킵');
-          return;
-        }
-
-        cy.get(cellSelector).then(($cell) => {
-          cy.wrap($cell).click({ force: true });
-          cy.wrap($cell).rightclick({ force: true });
-
-          cy.get(':nth-child(1) > .react-contexify__item__content').click({ force: true });
-          cy.wait(1000);
-          cy.languagePack(desc);
-          cy.get('.ant-modal-confirm-btns > .ant-btn-default').click({ force: true });
-        });
-      });
-    };
-
-    const runBlockAction = (desc, cellSelector = CELL_SELECTOR) => {
-      existsTargetCell(cellSelector).then((exists) => {
-        if (!exists) {
-          cy.log('대상 셀 없음 → 차단 테스트 스킵');
-          return;
-        }
-
-        cy.get(cellSelector).then(($cell) => {
-          cy.wrap($cell).rightclick({ force: true });
-
-          cy.get(':nth-child(2) > .react-contexify__item__content').click({ force: true });
-          cy.wait(1000);
-          cy.languagePack(desc);
-          cy.get('.ant-modal-confirm-btns > .ant-btn-default').click({ force: true });
-        });
-      });
-    };
 
     it('10-1) 현황 > 매체제어 > 일반정보 페이지 진입 및 매체제어 업데이트 팝업 창 확인', () => {
 
@@ -1335,37 +1139,11 @@ describe('TTSC E2E 자동화 테스트', () => {
       runBlockAction('현황 > 매체제어 > HID 장치 관리 > 차단');
     });
   });
-  after(() => {
-    cy.getLanguagePackIssues().then((issues) => {
-      if (issues.length === 0) {
-        Cypress.log({
-          name: "LANGUAGE_PACK_SUMMARY",
-          message: "✓ 전체 테스트에서 언어팩 누락 없음",
-        });
-        return;
-      }
-
-      let summary = `❌❌❌ 전체 테스트 누적 언어팩 누락 목록 (${issues.length}개 페이지)\n`;
-
-      issues.forEach(issue => {
-        summary +=
-          `\n\n❌❌[${issue.page}] 누락 ${issue.offenders.length}건\n` +    // ⬅⬅⬅ 여기 한 줄 추가
-          issue.offenders.map(o => ` ${o}`).join("\n")
-      });
-
-      Cypress.log({
-        name: "LANGUAGE_PACK_SUMMARY",
-        message: summary,
-        consoleProps: () => ({ summary, issues })
-      });
-    });
-  });
+  // 언어팩 누락 누적 요약은 commands.js의 전역 after()에서 공통 출력된다.
 
   describe('11) 현황 - 보안USB', () => {
     const CHECKBOX_SELECTOR =
       '[style="display: flex; align-items: center; gap: 8px;"] > .ant-checkbox-wrapper > .ant-checkbox > .ant-checkbox-input';
-
-    const CELL_SELECTOR = '.ant-table-body tr:nth-child(2) td:nth-child(6)';
 
     beforeEach(() => {
       // cy.loginTTSC("pshyun43@inca.co.kr", "!Incasys2");
@@ -1375,70 +1153,12 @@ describe('TTSC E2E 자동화 테스트', () => {
       cy.chooseVisit('/organization/securityUSBNow');
     });
 
-    const existsTargetCell = (cellSelector = CELL_SELECTOR) => {
-      return cy.get('body').then(($body) => {
-        return $body.find(cellSelector).length > 0;
-      });
-    };
+    // 커스텀 명령 cy.runContextMenuAction / cy.runConfirmContextMenuAction 사용 (commands.js)
+    const runContextMenuAction = (itemIndex, desc, options = {}) =>
+      cy.runContextMenuAction(itemIndex, desc, options);
 
-    const runContextMenuAction = (
-      itemIndex,
-      desc,
-      {
-        cellSelector = CELL_SELECTOR,
-        menuItemSelector = '.react-contexify__submenu .react-contexify__item',
-        needLeftClick = false,
-        closeSelector = '.ant-modal-close-x:visible',
-      } = {}
-    ) => {
-      existsTargetCell(cellSelector).then((exists) => {
-        cy.wait(2000)
-        if (!exists) {
-          cy.log('사용자 없으므로 컨텍스트 메뉴 테스트 스킵');
-          return;
-        }
-
-        cy.get(cellSelector).then(($cell) => {
-          if (needLeftClick) {
-            cy.wrap($cell).click({ force: true });
-          }
-
-          cy.wrap($cell).rightclick({ force: true });
-          cy.wait(1000);
-          cy.get(menuItemSelector).eq(itemIndex).click({ force: true });
-
-          cy.wait(1000);
-          cy.languagePack(desc);
-
-          if (closeSelector) {
-            cy.get(closeSelector).click({ force: true });
-          }
-        });
-      });
-    };
-
-    const runConfirmContextMenuAction = (
-      itemSelector,
-      desc,
-      cellSelector = CELL_SELECTOR
-    ) => {
-      existsTargetCell(cellSelector).then((exists) => {
-        if (!exists) {
-          cy.log('대상 셀 없음 → 컨텍스트 메뉴 테스트 스킵');
-          return;
-        }
-
-        cy.get(cellSelector).then(($cell) => {
-          cy.wrap($cell).click({ force: true });
-          cy.wrap($cell).rightclick({ force: true });
-
-          cy.get(itemSelector).click({ force: true });
-          cy.wait(1000);
-          cy.languagePack(desc);
-          cy.get('.ant-modal-confirm-btns > .ant-btn-default').click({ force: true });
-        });
-      });
-    };
+    const runConfirmContextMenuAction = (itemSelector, desc) =>
+      cy.runConfirmContextMenuAction(itemSelector, desc);
 
     it('11-1) 일반정보 페이지 진입 및 미승인 컨텍스트 메뉴 클릭 확인', () => {
       cy.get('[style="opacity: 1; order: 3;"] > .ant-menu-title-content > a').click();
@@ -1556,7 +1276,6 @@ describe('TTSC E2E 자동화 테스트', () => {
     const PAGE_DESC = '현황 > 정책';
     const CHECKBOX_SELECTOR =
       '[style="display: flex; align-items: center; gap: 8px;"] > .ant-checkbox-wrapper > .ant-checkbox > .ant-checkbox-input';
-    const CELL_SELECTOR = '.ant-table-body tr:nth-child(2) td:nth-child(6)';
 
     beforeEach(() => {
       // cy.loginTTSC_STG("pshyun43@inca.co.kr", "!Incasys0");
@@ -1571,46 +1290,9 @@ describe('TTSC E2E 자동화 테스트', () => {
       cy.languagePack(PAGE_DESC);
     });
 
-    const getTargetCell = () => {
-      return cy.get('.ant-table-body tr').then(($rows) => {
-        if ($rows.length <= 1) {
-          cy.log('사용자 행 없음 → 테스트 스킵');
-          return cy.wrap(null);
-        }
-
-        const $cell = $rows.eq(1).find('td').eq(5);
-
-        if (!$cell.length) {
-          cy.log('대상 셀 없음 → 테스트 스킵');
-          return cy.wrap(null);
-        }
-
-        return cy.wrap($cell);
-      });
-    };
-
-    const runContextMenuAction = (itemIndex, desc, needLeftClick = false) => {
-      getTargetCell().then(($cell) => {
-        if (!$cell || !$cell.length) {
-          cy.log('사용자 없으므로 컨텍스트 메뉴 테스트 스킵');
-          return;
-        }
-
-        if (needLeftClick) {
-          cy.wrap($cell).click({ force: true });
-        }
-
-        cy.wrap($cell).rightclick({ force: true });
-
-        cy.get('.react-contexify__submenu .react-contexify__item')
-          .eq(itemIndex)
-          .click({ force: true });
-
-        cy.wait(1000);
-        cy.languagePack(desc);
-        cy.get('.ant-modal-close-x:visible').click({ force: true });
-      });
-    };
+    // 커스텀 명령 cy.runContextMenuAction 사용 (commands.js)
+    const runContextMenuAction = (itemIndex, desc, needLeftClick = false) =>
+      cy.runContextMenuAction(itemIndex, desc, { needLeftClick });
 
     it('12-1) 현황 > 정책 페이지 진입 및 정책 배포 팝업 창 확인', () => {
       cy.languagePack(PAGE_DESC);
@@ -2423,31 +2105,7 @@ describe('TTSC E2E 자동화 테스트', () => {
       });
     });
 
-    after(() => {
-      cy.getLanguagePackIssues().then((issues) => {
-        if (issues.length === 0) {
-          Cypress.log({
-            name: "LANGUAGE_PACK_SUMMARY",
-            message: "✓ 전체 테스트에서 언어팩 누락 없음",
-          });
-          return;
-        }
-
-        let summary = `❌❌❌ 전체 테스트 누적 언어팩 누락 목록 (${issues.length}개 페이지)\n`;
-
-        issues.forEach(issue => {
-          summary +=
-            `\n\n❌❌[${issue.page}] 누락 ${issue.offenders.length}건\n` +    // ⬅⬅⬅ 여기 한 줄 추가
-            issue.offenders.map(o => ` ${o}`).join("\n")
-        });
-
-        Cypress.log({
-          name: "LANGUAGE_PACK_SUMMARY",
-          message: summary,
-          consoleProps: () => ({ summary, issues })
-        });
-      });
-    });
+    // 언어팩 누락 누적 요약은 commands.js의 전역 after()에서 공통 출력된다.
   });
 });
 
