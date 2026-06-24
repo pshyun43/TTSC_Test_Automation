@@ -1,4 +1,24 @@
-describe('TTSC E2E 자동화 테스트', () => {
+describe(`${(Cypress.env('mode') || 'TTSC').toUpperCase()} E2E 자동화 테스트`, () => {
+
+  // ===== 실행 모드 (TTS / TTSC) =====
+  // 실행 시: npx cypress run --env mode=TTS   (지정 안 하면 기본 TTSC)
+  const MODE   = (Cypress.env('mode') || 'TTSC').toUpperCase();
+  const isTTS  = MODE === 'TTS';
+  const isTTSC = !isTTS;
+
+  // 모드별 로그인 (정상 계정)
+  const loginByMode = () =>
+    isTTS ? cy.loginTTS('admin01', '!Incasys0') : cy.loginTTSC_STG('pshyun43@inca.co.kr', '!Incasys0');
+  // 잘못된/특정 자격증명 로그인 (1-1~1-3 검증용)
+  const loginAs = (id, pw) => (isTTS ? cy.loginTTS(id, pw) : cy.loginTTSC_STG(id, pw));
+  // 모드 전용 테스트 (해당 모드 아니면 skip)
+  const itTTS  = isTTS  ? it : it.skip;
+  const itTTSC = isTTSC ? it : it.skip;
+  // 롤백 단어를 모드에 따라 requiredSets에 추가 (TTS만 '롤백' 포함)
+  const ROLLBACK = { ko: '롤백', en: 'Rollback', jp: 'ロールバック', cn: '回滚' };
+  const withRollback = (sets) =>
+    isTTS ? sets.map((set) => ({ ...set, words: [...set.words, ROLLBACK[set.lang]] })) : sets;
+
 
   // 전역 에러 탐지(HTTP 4xx/5xx, 페이지 JS 예외, 콘솔 에러)는
   // cypress/support/errorDetection.js 에서 모든 테스트에 자동 적용된다.
@@ -6,7 +26,7 @@ describe('TTSC E2E 자동화 테스트', () => {
 
   describe('1) 로그인', () => {
     it('1-1) 빈값으로 로그인 시 아이디/비밀번호 validation 실패 메시지가 표시된다', () => {
-      cy.loginTTSC('', '')
+      loginAs('', '')
 
       cy.get('#user_id_help > .ant-form-item-explain-error')
         .should('be.visible')
@@ -20,7 +40,7 @@ describe('TTSC E2E 자동화 테스트', () => {
     })
 
     it('1-2) 잘못된 비밀번호로 로그인 시 validation 실패 메시지가 표시된다', () => {
-      cy.loginTTSC('pshyun43@inca.co.kr', '123123123')
+      loginAs('admin01', '123123123')
 
       cy.get('.ant-message-custom-content > :nth-child(2)', { timeout: 10000 })
         .should('be.visible')
@@ -29,7 +49,7 @@ describe('TTSC E2E 자동화 테스트', () => {
     })
 
     it('1-3) 잘못된 아이디로 로그인 시 validation 실패 메시지가 표시된다', () => {
-      cy.loginTTSC('aaaaaaa', 'Incasys0')
+      loginAs('incainca', 'Incasys0')
 
       cy.get('.ant-message-custom-content > :nth-child(2)', { timeout: 10000 })
         .should('be.visible')
@@ -38,7 +58,7 @@ describe('TTSC E2E 자동화 테스트', () => {
     })
 
     it('1-4) 올바른 계정정보로 로그인 시 메인화면으로 이동된다.', () => {
-      cy.loginTTSC('pshyun43@inca.co.kr', '!Incasys2')
+      loginByMode()
       cy.get('.ant-pro-global-header-logo > a > img').should('exist').and('be.visible');
     })
   })
@@ -48,7 +68,7 @@ describe('TTSC E2E 자동화 테스트', () => {
       cy.viewport(1440, 900);
     });
     it('2-1) 에이전트 대시보드 진입 후 언어팩을 확인한다', () => {
-      cy.loginTTSC('pshyun43@inca.co.kr', '!Incasys2')
+      loginByMode()
       cy.document().then((doc) => {
         const text = doc.body.innerText;
         Cypress.log({
@@ -62,7 +82,7 @@ describe('TTSC E2E 자동화 테스트', () => {
 
     it('2-2) 사용자 정보 팝업이 정상 동작한다', () => {
       cy.get('.name___kZtlh').click();
-      cy.wait(1000);
+      cy.wait(2000);
 
       cy.get('ul.ant-dropdown-menu-root li.ant-dropdown-menu-item span.ant-dropdown-menu-title-content').first().click();
       cy.closeModalAndWait();
@@ -71,15 +91,15 @@ describe('TTSC E2E 자동화 테스트', () => {
     it('2-3) 언어를 변경할 수 있다', () => {
       // 언어팩 처리 검사할 언어 있는 경우 해당 부분만 주석 해제하세요
 
-      // //[한국어(KR)]
-      // cy.get('.ant-row > .ant-select > .ant-select-selector > .ant-select-selection-item').click()
-      // cy.get('.ant-select-item-option-content').contains('KR').click()
-      // cy.wait(1000)
-
-      // [영어(EN)]
+      //[한국어(KR)]
       cy.get('.ant-row > .ant-select > .ant-select-selector > .ant-select-selection-item').click()
-      cy.get('.ant-select-item-option-content').contains('EN').click()
+      cy.get('.ant-select-item-option-content').contains('KR').click()
       cy.wait(1000)
+
+      // // [영어(EN)]
+      // cy.get('.ant-row > .ant-select > .ant-select-selector > .ant-select-selection-item').click()
+      // cy.get('.ant-select-item-option-content').contains('EN').click()
+      // cy.wait(1000)
 
       // //[일본어(JP)]
       // cy.get('.ant-row > .ant-select > .ant-select-selector > .ant-select-selection-item').click()
@@ -109,7 +129,7 @@ describe('TTSC E2E 자동화 테스트', () => {
       });
     });
 
-    it('2-5) 도움말 - 조직도/사용자정보 업로드 방법 가이드를 확인한다', () => {
+    itTTSC('2-5) 도움말 - 조직도/사용자정보 업로드 방법 가이드를 확인한다', () => { // TTSC 전용
       cy.get('.icon_btn____ARMy').click();
       cy.wait(1000);
 
@@ -134,7 +154,7 @@ describe('TTSC E2E 자동화 테스트', () => {
       cy.get('.ant-btn-primary').click();
     });
 
-    it('2-6) 도움말 - 에이전트 미설치 사용자 설치 재요청 가이드를 확인한다', () => {
+    itTTSC('2-6) 도움말 - 에이전트 미설치 사용자 설치 재요청 가이드를 확인한다', () => { // TTSC 전용
       cy.get('.icon_btn____ARMy').click();
       cy.wait(1000);
 
@@ -160,7 +180,7 @@ describe('TTSC E2E 자동화 테스트', () => {
 
   describe('3) 대시보드 - 에이전트', () => {
     beforeEach(() => {
-      //cy.loginTTSC_STG('pshyun43@inca.co.kr', '!Incasys0')
+      //cy.loginTTS_STG('pshyun43@inca.co.kr', '!Incasys0')
       cy.viewport(1440, 900);
       cy.languagePack('대시보드 > 에이전트');
       cy.wait(1000);
@@ -178,10 +198,10 @@ describe('TTSC E2E 자동화 테스트', () => {
               { lang: 'cn', words: ['在线', '离线', '发生'] },
             ],
             extraAllowed: [
-              '플러그인', '보안 상태', '사용자 명', '사용자 ID', '직급', 'IP', '모듈 상태', 'OS', '장기 미접속', '정책 고정', '비고',
-              'Plugin', 'Security Status', 'User name', 'User ID', 'Rank', 'IP', 'Module Status', 'OS', 'Long-term Inactivity', 'Policy Pinned', 'Notes',
-              'プラグイン', 'セキュリティ状態', 'ユーザー名', 'ユーザーID', '職級', 'IP', 'モジュール状態', 'OS', '長期間未アクセス', 'ポリシー固定', '備考',
-              '插件', '安全状态', '用户名', '用户ID', '职级', 'IP', '模块状态', 'OS', '长期未连接', '策略固定', '备注',
+              '플러그인', '보안 상태', '사용자 명', '사용자 ID', 'PC 명', '직급', 'IP', '모듈 상태', 'OS', '장기 미접속', '정책 고정', '기간 정책', '오프라인 정책', '비고',
+              'Plugin', 'Security Status', 'User name', 'User ID', 'PC name', 'Rank', 'IP', 'Module Status', 'OS', 'Long-term Inactivity', 'Policy Pinned', 'Period Policy', 'Offline Policy', 'Notes',
+              'プラグイン', 'セキュリティ状態', 'ユーザー名', 'ユーザーID', 'PC名', '職級', 'IP', 'モジュール状態', 'OS', '長期間未アクセス', 'ポリシー固定', '期間ポリシー', 'オフラインポリシー', '備考',
+              '插件', '安全状态', '用户名', '用户ID', 'PC名称', '职级', 'IP', '模块状态', 'OS', '长期未连接', '策略固定', '周期策略', '离线策略', '备注',
             ],
             failMessage:
               '한국어(온라인/오프라인/발생), 영어(Online/Offline/Occurrence), 일본어(オンライン/オフライン/検出), 중국어(在线/离线/发生) 세트 중 최소 1개는 전부 포함되어야 합니다.',
@@ -206,17 +226,17 @@ describe('TTSC E2E 자동화 테스트', () => {
               { lang: 'cn', words: ['离线'] },
             ],
             extraAllowed: [
-              '이슈', '플러그인', '보안 상태', '사용자 명', '사용자 ID', '직급', 'IP', '모듈 상태', 'OS', '장기 미접속', '정책 고정', '비고',
-              'Issue', 'Plugin', 'Security Status', 'User name', 'User ID', 'Rank', 'IP', 'Module Status', 'OS', 'Long-term Inactivity', 'Policy Pinned', 'Notes',
-              '問題', 'プラグイン', 'セキュリティ状態', 'ユーザー名', 'ユーザーID', '職級', 'IP', 'モジュール状態', 'OS', '長期間未アクセス', 'ポリシー固定', '備考',
-              '问题', '插件', '安全状态', '用户名', '用户ID', '职级', 'IP', '模块状态', 'OS', '长期未连接', '策略固定', '备注',
+              '이슈', '플러그인', '보안 상태', '사용자 명', '사용자 ID', 'PC 명', '직급', 'IP', '모듈 상태', 'OS', '장기 미접속', '정책 고정', '기간 정책', '오프라인 정책', '비고',
+              'Issue', 'Plugin', 'Security Status', 'User name', 'User ID', 'PC name', 'Rank', 'IP', 'Module Status', 'OS', 'Long-term Inactivity', 'Policy Pinned', 'Period Policy', 'Offline Policy', 'Notes',
+              '問題', 'プラグイン', 'セキュリティ状態', 'ユーザー名', 'ユーザーID', 'PC名', '職級', 'IP', 'モジュール状態', 'OS', '長期間未アクセス', 'ポリシー固定', '期間ポリシー', 'オフラインポリシー', '備考',
+              '问题', '插件', '安全状态', '用户名', '用户ID', 'PC名称', '职级', 'IP', '模块状态', 'OS', '长期未连接', '策略固定', '周期策略', '离线策略', '备注',
             ],
             failMessage:
               '한국어(오프라인), 영어(Offline), 일본어(オフライン), 중국어(离线) 세트 중 최소 1개는 포함되어야 합니다.',
           });
           cy.go('back')
         },
-        '오프라인 삳태 없어 클릭하지 않음'
+        '오프라인 상태 없어 클릭하지 않음'
       );
     });
 
@@ -233,10 +253,10 @@ describe('TTSC E2E 자동화 테스트', () => {
               { lang: 'cn', words: ['离线', '适用'] },
             ],
             extraAllowed: [
-              '이슈', '플러그인', '보안 상태', '사용자 명', '사용자 ID', '직급', 'IP', '모듈 상태', 'OS', '정책 고정', '비고',
-              'Issue', 'Plugin', 'Security Status', 'User name', 'User ID', 'Rank', 'IP', 'Module Status', 'OS', 'Policy Pinned', 'Notes',
-              '問題', 'プラグイン', 'セキュリティ状態', 'ユーザー名', 'ユーザーID', '職級', 'IP', 'モジュール状態', 'OS', 'ポリシー固定', '備考',
-              '问题', '插件', '安全状态', '用户名', '用户ID', '职级', 'IP', '模块状态', 'OS', '策略固定', '备注',
+              '이슈', '플러그인', '보안 상태', '사용자 명', '사용자 ID', 'PC 명', '직급', 'IP', '모듈 상태', 'OS', '정책 고정', '기간 정책', '오프라인 정책', '비고',
+              'Issue', 'Plugin', 'Security Status', 'User name', 'User ID', 'PC name', 'Rank', 'IP', 'Module Status', 'OS', 'Policy Pinned', 'Period Policy', 'Offline Policy', 'Notes',
+              '問題', 'プラグイン', 'セキュリティ状態', 'ユーザー名', 'ユーザーID', 'PC名', '職級', 'IP', 'モジュール状態', 'OS', 'ポリシー固定', '期間ポリシー', 'オフラインポリシー', '備考',
+              '问题', '插件', '安全状态', '用户名', '用户ID', 'PC名称', '职级', 'IP', '模块状态', 'OS', '策略固定', '周期策略', '离线策略', '备注',
             ],
             failMessage:
               '한국어(오프라인/해당), 영어(Offline/corresponding), 일본어(オフライン/該当), 중국어(离线/适用) 세트 중 최소 1개는 포함되어야 합니다.',
@@ -252,26 +272,27 @@ describe('TTSC E2E 자동화 테스트', () => {
         '.ant-card-body > .status_p_style > a > img',
         () => {
           cy.filltering({
-            requiredSets: [
+            requiredSets: withRollback([
               { lang: 'ko', words: ['온라인', '오프라인', '구버전'] },
               { lang: 'en', words: ['Online', 'Offline', 'Old version'] },
               { lang: 'jp', words: ['オンライン', 'オフライン', '旧バージョン'] },
               { lang: 'cn', words: ['在线', '离线', '旧版本'] },
-            ],
+            ]),
             extraAllowed: [
-              '이슈', '플러그인', '보안 상태', '사용자 명', '사용자 ID', '직급', 'IP', 'OS', '장기 미접속', '정책 고정', '비고',
-              'Issue', 'Plugin', 'Security Status', 'User name', 'User ID', 'Rank', 'IP', 'OS', 'Long-term Inactivity', 'Policy Pinned', 'Notes',
-              '問題', 'プラグイン', 'セキュリティ状態', 'ユーザー名', 'ユーザーID', '職級', 'IP', 'OS', '長期間未アクセス', 'ポリシー固定', '備考',
-              '问题', '插件', '安全状态', '用户名', '用户ID', '职级', 'IP', 'OS', '长期未连接', '策略固定', '备注',
+              '이슈', '플러그인', '보안 상태', '사용자 명', '사용자 ID', 'PC 명', '직급', 'IP', 'OS', '장기 미접속', '정책 고정', '기간 정책', '오프라인 정책', '비고',
+              'Issue', 'Plugin', 'Security Status', 'User name', 'User ID', 'PC name', 'Rank', 'IP', 'OS', 'Long-term Inactivity', 'Policy Pinned', 'Period Policy', 'Offline Policy', 'Notes',
+              '問題', 'プラグイン', 'セキュリティ状態', 'ユーザー名', 'ユーザーID', 'PC名', '職級', 'IP', 'OS', '長期間未アクセス', 'ポリシー固定', '期間ポリシー', 'オフラインポリシー', '備考',
+              '问题', '插件', '安全状态', '用户名', '用户ID', 'PC名称', '职级', 'IP', 'OS', '长期未连接', '策略固定', '周期策略', '离线策略', '备注',
             ],
             failMessage:
-              '한국어(온라인/오프라인/구버전), 영어(Online/Offline/Old version), 일본어(オンライン/オフライン/旧バージョン), 중국어(在线/离线/旧版本) 세트 중 최소 1개는 전부 포함되어야 합니다.'
+              '한국어(온라인/오프라인/구버전/롤백), 영어(Online/Offline/Old version/Rollback), 일본어(オンライン/オフライン/旧バージョン/ロールバック), 중국어(在线/离线/旧版本/回滚) 세트 중 최소 1개는 전부 포함되어야 합니다.'
           });
           cy.go('back')
         },
         '업데이트 필요 없음 (아이콘 없음)'
       );
     });
+
     it('3-5) 이슈 발생 추이 기간 전환이 동작한다', () => {
       cy.wait(1000)
       cy.get(':nth-child(1) > .ant-card > .ant-card-head > .ant-card-head-wrapper > .ant-card-head-title > .data_btns_box___B_yub > .ant-radio-group > :nth-child(2) > :nth-child(2)').click();
@@ -310,7 +331,7 @@ describe('TTSC E2E 자동화 테스트', () => {
   describe('4) 대시보드 - 엔드포인트', () => {
     beforeEach(() => {
       cy.viewport(1440, 900);
-      //cy.loginTTSC_STG('pshyun43@inca.co.kr', '!Incasys0');
+      //cy.loginTTS_STG('pshyun43@inca.co.kr', '!Incasys0');
       cy.get('[style="opacity: 1; order: 1;"] > .ant-menu-title-content > a').click();
       cy.wait(1000);
     });
@@ -381,12 +402,12 @@ describe('TTSC E2E 자동화 테스트', () => {
         ':nth-child(4) > .ant-card > .ant-card-body > .status_p_style > a > img',
         () => {
           cy.filltering({
-            requiredSets: [
+            requiredSets: withRollback([
               { lang: 'ko', words: ['온라인', '오프라인', '구버전'] },
               { lang: 'en', words: ['Online', 'Offline', 'Old version'] },
               { lang: 'jp', words: ['オンライン', 'オフライン', '旧バージョン'] },
               { lang: 'cn', words: ['在线', '离线', '旧版本'] },
-            ],
+            ]),
             extraAllowed: [
               '이슈', '보안 상태', '사용자 명', '사용자 ID', 'IP', 'PC 명', 'OS', '엔진 상태', '최종검사 일시',
               'Issue', 'Security Status', 'User name', 'User ID', 'IP', 'PC name', 'OS', 'Engine Status', 'Last scan date and time',
@@ -394,7 +415,7 @@ describe('TTSC E2E 자동화 테스트', () => {
               '问题', '安全状态', '用户名', '用户ID', 'IP', 'PC名称', 'OS', '引擎状态', '最后检查时间',
             ],
             failMessage:
-              '한국어(온라인/오프라인/구버전), 영어(Online/Offline/Old version), 일본어(オンライン/オフライン/旧バージョン), 중국어(在线/离线/旧版本) 세트 중 최소 1개는 전부 포함되어야 합니다.',
+              '한국어(온라인/오프라인/구버전/롤백), 영어(Online/Offline/Old version/Rollback), 일본어(オンライン/オフライン/旧バージョン/ロールバック), 중국어(在线/离线/旧版本/回滚) 세트 중 최소 1개는 전부 포함되어야 합니다.',
           });
           cy.go('back')
         },
@@ -407,12 +428,12 @@ describe('TTSC E2E 자동화 테스트', () => {
         ':nth-child(5) > .ant-card > .ant-card-body > .status_p_style > a > img',
         () => {
           cy.filltering({
-            requiredSets: [
+            requiredSets: withRollback([
               { lang: 'ko', words: ['온라인', '오프라인', '구버전'] },
               { lang: 'en', words: ['Online', 'Offline', 'Old version'] },
               { lang: 'jp', words: ['オンライン', 'オフライン', '旧バージョン'] },
               { lang: 'cn', words: ['在线', '离线', '旧版本'] },
-            ],
+            ]),
             extraAllowed: [
               '이슈', '보안 상태', '사용자 명', '사용자 ID', 'IP', 'PC 명', 'OS', '모듈 상태', '최종검사 일시',
               'Issue', 'Security Status', 'User name', 'User ID', 'IP', 'PC name', 'OS', 'Module Status', 'Last scan date and time',
@@ -420,7 +441,7 @@ describe('TTSC E2E 자동화 테스트', () => {
               '问题', '安全状态', '用户名', '用户ID', 'IP', 'PC名称', 'OS', '模块状态', '最后检查时间',
             ],
             failMessage:
-              '한국어(온라인/오프라인/구버전), 영어(Online/Offline/Old version), 일본어(オンライン/オフライン/旧バージョン), 중국어(在线/离线/旧版本) 세트 중 최소 1개는 전부 포함되어야 합니다.',
+              '한국어(온라인/오프라인/구버전/롤백), 영어(Online/Offline/Old version/Rollback), 일본어(オンライン/オフライン/旧バージョン/ロールバック), 중국어(在线/离线/旧版本/回滚) 세트 중 최소 1개는 전부 포함되어야 합니다.',
           });
           cy.go('back')
         },
@@ -478,7 +499,7 @@ describe('TTSC E2E 자동화 테스트', () => {
   describe('5) 대시보드 - 매체제어', () => {
     beforeEach(() => {
       cy.viewport(1440, 900);
-      //cy.loginTTSC_STG('pshyun43@inca.co.kr', '!Incasys0');
+      //cy.loginTTS_STG('pshyun43@inca.co.kr', '!Incasys0');
       cy.get('[style="opacity: 1; order: 2;"] > .ant-menu-title-content > a').click();
       cy.wait(1000);
     });
@@ -508,10 +529,10 @@ describe('TTSC E2E 자동화 테스트', () => {
               { lang: 'cn', words: ['离线'] },
             ],
             extraAllowed: [
-              '사용자 명', '사용자 ID', 'IP', 'PC 명', '모듈 상태', 'OS', '매체제어 승인권자', '일반USB 승인권자',
-              'User name', 'User ID', 'IP', 'PC name', 'Module Status', 'OS', 'Media Control Authorization', 'General USB Authorization',
-              'ユーザー名', 'ユーザーID', 'IP', 'PC名', 'モジュール状態', 'OS', 'デバイス制御承認権', '一般USB承認権',
-              '用户名', '用户ID', 'IP', 'PC名称', '模块状态', 'OS', '媒体控制授权', '普通USB授权',
+              '사용자 명', '사용자 ID', 'IP', 'PC 명', '모듈 상태', 'OS', '보안 상태', '매체제어 승인권자', '일반USB 승인권자',
+              'User name', 'User ID', 'IP', 'PC name', 'Module Status', 'OS', 'Security Status', 'Media Control Authorization', 'General USB Authorization',
+              'ユーザー名', 'ユーザーID', 'IP', 'PC名', 'モジュール状態', 'OS', 'セキュリティ状態', 'デバイス制御承認権', '一般USB承認権',
+              '用户名', '用户ID', 'IP', 'PC名称', '模块状态', 'OS', '安全状态', '媒体控制授权', '普通USB授权',
             ],
             failMessage:
               '한국어(오프라인), 영어(Offline), 일본어(オフライン), 중국어(离线) 세트 중 최소 1개는 포함되어야 합니다.',
@@ -599,6 +620,11 @@ describe('TTSC E2E 자동화 테스트', () => {
       cy.get(':nth-child(19) > :nth-child(2)').eq(0).click() // Tethering
       cy.get(':nth-child(20) > :nth-child(2)').eq(0).click() // USB DATA Cable
       cy.get(':nth-child(21) > :nth-child(2)').eq(0).click() // Wireless LAN
+      if (isTTS) {
+        cy.get(':nth-child(22) > :nth-child(2)').eq(0).click() // AirDrop
+        cy.get(':nth-child(23) > :nth-child(2)').eq(0).click() // Universal
+        cy.get(':nth-child(24) > :nth-child(2)').eq(0).click() // Thunderbolt
+      }
     });
 
     it('5-7) 매체별 차단 TOP5 기간 전환이 동작한다', () => {
@@ -641,7 +667,6 @@ describe('TTSC E2E 자동화 테스트', () => {
   describe('6) 대시보드 - 보안USB', () => {
     beforeEach(() => {
       cy.viewport(1440, 900);
-      //cy.loginTTSC_STG('pshyun43@inca.co.kr', '!Incasys0');
       cy.get('[style="opacity: 1; order: 3;"] > .ant-menu-title-content > a').click();
       cy.wait(1000);
     });
@@ -680,9 +705,17 @@ describe('TTSC E2E 자동화 테스트', () => {
     });
 
     it('6-4) 보안 USB 장치 상태 페이지로 이동한다', () => {
-      clickIfExists(
-        '.bar_chart___j966D > .ant-card > .ant-card-head > .ant-card-head-wrapper > .ant-card-extra > a > img',
+      cy.clickIfExists(
+        ':nth-child(5) > .ant-card > .ant-card-head > .ant-card-head-wrapper > .ant-card-extra > a > img',
         () => {
+          cy.filltering({
+            extraAllowed: [
+              '관리번호 유무', '관리번호', '사용자 명', '사용자 ID', 'VID', 'PID', 'serial 번호', '미승인 반출 허용', '상태', '보안USB 승인권자',
+              'Management Number Existence', 'Management number', 'User name', 'User ID', 'Serial Number', 'Unapproved Export Allowed', 'Status', 'Security USB Approval',
+              '管理番号有無', '管理番号', 'ユーザー名', 'ユーザーID', 'serial番号', '未承認持ち出し許可', '状態', 'セキュリティUSB承認権',
+              '管理编号有无', '管理编号', '用户名', '用户ID', 'serial 编号', '允许未授权导出', '状态', '安全USB 授权',
+            ],
+          });
           cy.go('back')
         },
         '보안 USB 장치 상태 없음'
@@ -726,14 +759,14 @@ describe('TTSC E2E 자동화 테스트', () => {
 
   describe('7) 현황 - 공통', () => {
     beforeEach(() => {
-      //cy.loginTTSC_STG('pshyun43@inca.co.kr', '!Incasys0')
+      //cy.loginTTS('admin01', '!Incasys0')
       cy.viewport(1440, 900);
       cy.chooseVisit('/organization/agentnow');
       cy.wait(2000);
     });
 
     const openOrgContextMenu = () => {
-      cy.get('.ant-tree-treenode-switcher-open > .ant-tree-node-content-wrapper > .ant-tree-title > :nth-child(1)')
+      cy.get('.ant-tree-treenode-switcher-open > .ant-tree-node-content-wrapper > .ant-tree-title')
         .rightclick();
     };
 
@@ -820,9 +853,11 @@ describe('TTSC E2E 자동화 테스트', () => {
       openCreateUserModal();
 
       [
-        { value: '', msg: ['이메일을 입력해주세요', 'Please enter your email address', 'メールをご入力ください。', '请输入电子邮件。'] },
         { value: 'a', msg: ['이메일 형식이 올바르지 않습니다.', 'Email format is incorrect.', 'メール形式が正しくありません。', '电子邮箱格式不正确。'] },
-        { value: 'inca@naver.com', msg: ['이메일 유효성 검사를 진행해주세요.', 'Please proceed with email validation.', 'メールの有効性チェックを行ってください。', '请进行邮箱有效性验证。'] },
+        ...(isTTSC ? [
+          { value: '', msg: ['이메일을 입력해주세요', 'Please enter your email address', 'メールをご入力ください。', '请输入电子邮件。'] },
+          { value: 'inca@naver.com', msg: ['이메일 유효성 검사를 진행해주세요.', 'Please proceed with email validation.', 'メールの有効性チェックを行ってください。', '请进行邮箱有效性验证。'] },
+        ] : []),
       ].forEach(({ value, msg }) => {
         cy.validateInputField({
           inputSelector: '#email',
@@ -871,11 +906,11 @@ describe('TTSC E2E 자동화 테스트', () => {
         headerRegex: /^IP$/i,
         label: 'IP',
         dropdownSelector:
-          ':nth-child(8) > .ant-form-item > .ant-row > .ant-col > .ant-form-item-control-input > .ant-form-item-control-input-content > .ant-pro-core-field-dropdown-label > .ant-pro-core-field-label',
+          ':nth-child(9) > .ant-form-item > .ant-row > .ant-col > .ant-form-item-control-input > .ant-form-item-control-input-content > .ant-pro-core-field-dropdown-label > .ant-pro-core-field-label',
         inputSelector: '#searchIp',
         submitSelector: '.ant-btn-primary > span',
         confirmText:
-          ':nth-child(8) > :nth-child(1) > .ant-popover > .ant-popover-content > .ant-popover-inner > .ant-popover-content > .ant-popover-inner-content > .ant-pro-core-field-dropdown-overlay > .ant-pro-core-dropdown-footer > .ant-btn-primary',
+          ':nth-child(9) > :nth-child(1) > .ant-popover > .ant-popover-content > .ant-popover-inner > .ant-popover-content > .ant-popover-inner-content > .ant-pro-core-field-dropdown-overlay > .ant-pro-core-dropdown-footer > .ant-btn-primary',
       });
     });
 
@@ -901,7 +936,7 @@ describe('TTSC E2E 자동화 테스트', () => {
     const ipLinkSelector = '.ant-table-body a[href]';
 
     beforeEach(() => {
-      //cy.loginTTSC_STG('pshyun43@inca.co.kr', '!Incasys0')
+      //cy.loginTTS_STG('pshyun43@inca.co.kr', '!Incasys0')
       cy.chooseVisit('/organization/agentnow');
       cy.viewport(1440, 900);
 
@@ -949,55 +984,104 @@ describe('TTSC E2E 자동화 테스트', () => {
       runContextMenuAction(6, '현황 > 에이전트 > 관리목록에서 삭제', true);
     });
 
-    it('8-9) 에이전트 > 에이전트 재실행 우측 컨택스트 매뉴 확인', () => {
-      runContextMenuAction(7, '현황 > 에이전트 > 에이전트 재실행', true);
+    itTTS('8-9) 에이전트 > 에이전트 접속 서버 변경 우측 컨택스트 매뉴 확인', () => { // TTS 전용
+      runContextMenuAction(7, '현황 > 에이전트 > 에이전트 접속 서버 변경', true);
     });
 
-    it('8-10) 에이전트 > 로그 수집 우측 컨택스트 매뉴 확인', () => {
-      runContextMenuAction(8, '현황 > 에이전트 > 로그 수집', true);
+    it('8-10) 에이전트 > 에이전트 재실행 우측 컨택스트 매뉴 확인', () => {
+      runContextMenuAction(isTTS ? 8 : 7, '현황 > 에이전트 > 에이전트 재실행', true);
     });
 
-    it('8-11) 에이전트 > 에이전트 용도변경 우측 컨택스트 매뉴 확인', () => {
-      runContextMenuAction(9, '현황 > 에이전트 > 에이전트 용도변경', true);
+    it('8-11) 에이전트 > 로그 수집 우측 컨택스트 매뉴 확인', () => {
+      runContextMenuAction(isTTS ? 9 : 8, '현황 > 에이전트 > 로그 수집', true);
     });
 
-    it('8-12) 전송 > 공지사항 갱신 우측 컨택스트 매뉴 확인', () => {
-      runContextMenuAction(10, '현황 > 전송 > 공지사항 갱신', true);
+    it('8-12) 에이전트 > 에이전트 용도변경 우측 컨택스트 매뉴 확인', () => {
+      runContextMenuAction(isTTS ? 10 : 9, '현황 > 에이전트 > 에이전트 용도변경', true);
     });
 
-    it('8-13) 전송 > 메시지 전송 우측 컨택스트 매뉴 확인', () => {
-      runContextMenuAction(11, '현황 > 전송 > 메시지 전송', true);
+    it('8-13) 전송 > 공지사항 갱신 우측 컨택스트 매뉴 확인', () => {
+      runContextMenuAction(isTTS ? 11 : 10, '현황 > 전송 > 공지사항 갱신', true);
     });
 
-    it('8-14) 정책 > 정책배포 우측 컨택스트 매뉴 확인', () => {
-      runContextMenuAction(12, '현황 > 정책 > 정책배포', true);
+    it('8-14) 전송 > 메시지 전송 우측 컨택스트 매뉴 확인', () => {
+      runContextMenuAction(isTTS ? 12 : 11, '현황 > 전송 > 메시지 전송', true);
     });
 
-    it('8-15) 정책 > 정책갱신 우측 컨택스트 매뉴 확인', () => {
-      runContextMenuAction(13, '현황 > 정책 > 정책갱신', true);
+    it('8-15) 정책 > 정책 배포 우측 컨택스트 매뉴 확인', () => {
+      runContextMenuAction(isTTS ? 13 : 12, '현황 > 정책 > 정책 배포', true);
     });
 
-    it('8-16) 정책 > 정책 고정 장치 설정 우측 컨택스트 매뉴 확인', () => {
-      runContextMenuAction(14, '현황 > 정책 > 정책 고정 장치 설정', true);
+    it('8-16) 정책 > 기간 정책 배포 우측 컨택스트 매뉴 확인', () => {
+      runContextMenuAction(isTTS ? 14 : 13, '현황 > 정책 > 기간 정책 배포', true);
     });
 
-    it('8-17) 검증 > 자체검증 우측 컨택스트 매뉴 확인', () => {
-      runContextMenuAction(15, '현황 > 검증 > 자체검증', true);
+    it('8-17) 정책 > 오프라인 정책 배포 우측 컨택스트 매뉴 확인', () => {
+      runContextMenuAction(isTTS ? 15 : 14, '현황 > 정책 > 오프라인 정책 배포', true);
     });
 
-    it('8-18) 검증 > 무결성검증 우측 컨택스트 매뉴 확인', () => {
-      runContextMenuAction(16, '현황 > 검증 > 무결성검증', true);
+    it('8-18) 정책 > 정책 갱신 우측 컨택스트 매뉴 확인', () => {
+      runContextMenuAction(isTTS ? 16 : 15, '현황 > 정책 > 정책갱신', true);
     });
 
-    it('8-19) 업데이트 > 전체 업데이트 우측 컨택스트 매뉴 확인', () => {
-      runContextMenuAction(17, '현황 > 업데이트 > 전체 업데이트', true);
+    it('8-19) 정책 > 정책 고정 장치 설정 우측 컨택스트 매뉴 확인', () => {
+      runContextMenuAction(isTTS ? 17 : 16, '현황 > 정책 > 정책 고정 장치 설정', true);
     });
 
-    it('8-20) 에이전트 > 사용자 상세정보 확인', () => {
+    it('8-20) 검증 > 자체검증 우측 컨택스트 매뉴 확인', () => {
+      runContextMenuAction(isTTS ? 18 : 17, '현황 > 검증 > 자체검증', true);
+    });
+
+    it('8-21) 검증 > 무결성검증 우측 컨택스트 매뉴 확인', () => {
+      runContextMenuAction(isTTS ? 19 : 18, '현황 > 검증 > 무결성검증', true);
+    });
+
+    itTTS('8-22) 롤백 > 에이전트 우측 컨택스트 매뉴 확인', () => { // TTS 전용
+      runContextMenuAction(20, '현황 > 롤백 > 에이전트', true);
+    });
+
+    itTTS('8-23) 롤백 > 엔드포인트 우측 컨택스트 매뉴 확인', () => { // TTS 전용
+      runContextMenuAction(21, '현황 > 롤백 > 엔드포인트', true);
+    });
+
+    itTTS('8-24) 롤백 > 매체제어 우측 컨택스트 매뉴 확인', () => { // TTS 전용
+      runContextMenuAction(22, '현황 > 롤백 > 매체제어', true);
+    });
+
+    itTTS('8-25) 롤백 > 자산관리 우측 컨택스트 매뉴 확인', () => { // TTS 전용
+      runContextMenuAction(23, '현황 > 롤백 > 자산관리', true);
+    });
+
+    itTTS('8-26) 업데이트 > 에이전트 우측 컨택스트 매뉴 확인', () => { // TTS 전용
+      runContextMenuAction(24, '현황 > 업데이트 > 에이전트', true);
+    });
+
+    itTTS('8-27) 업데이트 > 엔드포인트 우측 컨택스트 매뉴 확인', () => { // TTS 전용
+      runContextMenuAction(25, '현황 > 업데이트 > 엔드포인트', true);
+    });
+
+    itTTS('8-28) 업데이트 > 매체제어 우측 컨택스트 매뉴 확인', () => { // TTS 전용
+      runContextMenuAction(26, '현황 > 업데이트 > 매체제어', true);
+    });
+
+    itTTS('8-29) 업데이트 > 자산관리 우측 컨택스트 매뉴 확인', () => { // TTS 전용
+      runContextMenuAction(27, '현황 > 업데이트 > 자산관리', true);
+    });
+
+    it('8-30) 업데이트 > 전체 업데이트 우측 컨택스트 매뉴 확인', () => {
+      runContextMenuAction(isTTS ? 28 : 19, '현황 > 업데이트 > 전체 업데이트', true);
+    });
+
+    it('8-31) 에이전트 > 사용자 상세정보 확인', () => {
+      // ① 테이블 본문 + 데이터가 로드될 때까지 먼저 대기
+      cy.get('.ant-table-body', { timeout: 20000 }).should('be.visible');
+      cy.wait(2000);
+
       cy.get('body').then(($body) => {
-        const $ipLinks = $body.find(ipLinkSelector).filter((i, el) => {
-          const t = el.innerText.trim();
-          return /^(\d{1,3}\.){3}\d{1,3}$/.test(t);
+        // ③ href 없는 a도 잡도록 셀렉터 완화 + ② IP "포함" 검사(완전일치 X)
+        const $ipLinks = $body.find('.ant-table-body a').filter((i, el) => {
+          const t = (el.innerText || '').replace(/\u00A0/g, ' ').trim();
+          return /(\d{1,3}\.){3}\d{1,3}/.test(t);
         });
 
         if (!$ipLinks.length) {
@@ -1018,7 +1102,7 @@ describe('TTSC E2E 자동화 테스트', () => {
     const ipLinkSelector = '.ant-table-body a[href]';
 
     beforeEach(() => {
-      // cy.loginTTSC_STG("pshyun43@inca.co.kr", "!Incasys0");
+      // cy.loginTTS_STG("pshyun43@inca.co.kr", "!Incasys0");
       cy.chooseVisit("/organization/agentnow");
       cy.viewport(1440, 900);
       cy.wait(1000);
@@ -1049,15 +1133,24 @@ describe('TTSC E2E 자동화 테스트', () => {
       runContextMenuAction(2, '현황 > 악성코드 > 전체치료', true);
     });
 
+    itTTS('9-4) 롤백 > 엔드포인트 우측 컨택스트 매뉴 확인', () => { // TTS 전용
+      runContextMenuAction(3, '현황 > 롤백 > 엔드포인트', true);
+    });
+
     it('9-5) 업데이트 > 전체 업데이트 우측 컨택스트 매뉴 확인', () => {
-      runContextMenuAction(3, '현황 > 업데이트 > 전체 업데이트', true);
+      runContextMenuAction(isTTS ? 4 : 3, '현황 > 업데이트 > 전체 업데이트', true);
     });
 
     it('9-6) 엔드포인트 > 사용자 상세정보 확인', () => {
+      // ① 테이블 본문 + 데이터가 로드될 때까지 먼저 대기
+      cy.get('.ant-table-body', { timeout: 20000 }).should('be.visible');
+      cy.wait(2000);
+
       cy.get('body').then(($body) => {
-        const $ipLinks = $body.find(ipLinkSelector).filter((i, el) => {
-          const t = el.innerText.trim();
-          return /^(\d{1,3}\.){3}\d{1,3}$/.test(t);
+        // ③ href 없는 a도 잡도록 셀렉터 완화 + ② IP "포함" 검사(완전일치 X)
+        const $ipLinks = $body.find('.ant-table-body a').filter((i, el) => {
+          const t = (el.innerText || '').replace(/\u00A0/g, ' ').trim();
+          return /(\d{1,3}\.){3}\d{1,3}/.test(t);
         });
 
         if (!$ipLinks.length) {
@@ -1074,11 +1167,32 @@ describe('TTSC E2E 자동화 테스트', () => {
   });
 
   describe('10) 현황 - 매체제어', () => {
+    const PAGE_DESC = '현황 > 매체제어';
+    const MEDIA_TAB = '[style="opacity: 1; order: 2;"] > .ant-menu-title-content > a';
+
     beforeEach(() => {
-      // cy.loginTTSC("pshyun43@inca.co.kr", "!Incasys2");
+      //loginByMode();
       cy.viewport(1440, 900);
-      cy.wait(1000);
+
+      // group_cd 가 포함된 정상 media 요청을 기다리기 위한 alias
+      cy.intercept('GET', '**/tachyon/api/webui/v1/media?*group_cd=*').as('mediaWithGroup');
+
       cy.chooseVisit('/organization/agentnow');
+
+      // 1) 조직 트리가 렌더될 때까지 대기
+      cy.get('.ant-tree-node-content-wrapper', { timeout: 20000 }).should('be.visible');
+
+      // 2) 루트 조직 노드를 명시적으로 선택 → group_cd 컨텍스트 확정
+      cy.get('.ant-tree-treenode-switcher-open > .ant-tree-node-content-wrapper > .ant-tree-title')
+        .first()
+        .click();
+      cy.wait(1000);
+
+      // 3) 매체제어 탭 진입 (이제 group_cd 포함된 요청이 발생)
+      cy.get(MEDIA_TAB).click();
+
+      // 4) group_cd 포함 media 요청(200)이 올 때까지 대기
+      cy.wait('@mediaWithGroup');
     });
 
     // 커스텀 명령 cy.runContextMenuAction / cy.runConfirmContextMenuAction 사용 (commands.js)
@@ -1094,49 +1208,50 @@ describe('TTSC E2E 자동화 테스트', () => {
       });
 
     it('10-1) 현황 > 매체제어 > 일반정보 페이지 진입 및 매체제어 업데이트 팝업 창 확인', () => {
-
-      cy.get('[style="opacity: 1; order: 2;"] > .ant-menu-title-content > a').click();
-      cy.languagePack('현황 > 매체제어 > 일반정보');
-      cy.wait(3000)
-      runContextMenuAction(0, '현황 > 업데이트 > 매체제어', true);
+      cy.languagePack(`${PAGE_DESC} > 일반정보`);
+      cy.get(':nth-child(5) > .ant-checkbox > .ant-checkbox-input').click()
+      cy.wait(3000);
+      if (isTTS) {
+        runContextMenuAction(0, '현황 > 롤백 > 매체제어', true); // TTS 전용(롤백 메뉴 존재)
+        cy.wait(1000);
+        runContextMenuAction(1, '현황 > 업데이트 > 매체제어');
+      } else {
+        runContextMenuAction(0, '현황 > 업데이트 > 매체제어', true);
+      }
     });
 
     it('10-2) 매체 사용 신청 페이지 확인', () => {
-      cy.get('[style="opacity: 1; order: 2;"] > .ant-menu-title-content > a').click();
       cy.get('[data-node-key="mediaUseConnect"]').click();
       cy.wait(3000);
-      cy.languagePack('현황 > 매체제어 > 매체 사용 신청');
+      cy.languagePack(`${PAGE_DESC} > 매체 사용 신청`);
     });
 
     it('10-3) 일반 USB 사용 신청 페이지 확인', () => {
-      cy.get('[style="opacity: 1; order: 2;"] > .ant-menu-title-content > a').click();
       cy.get('[data-node-key="normalUSBUseconnect"]').click();
       cy.wait(3000);
-      cy.languagePack('현황 > 매체제어 > 일반 USB 사용 신청');
+      cy.languagePack(`${PAGE_DESC} > 일반 USB 사용 신청`);
     });
 
     it('10-4) 저장장치 관리 페이지 진입 및 허용/차단 컨텍스트 메뉴 확인', () => {
-      cy.get('[style="opacity: 1; order: 2;"] > .ant-menu-title-content > a').click();
       cy.get('[data-node-key="externalStorageException"]').click();
       cy.wait(3000);
-      cy.languagePack('현황 > 매체제어 > 외장형저장장치 관리');
+      cy.languagePack(`${PAGE_DESC} > 외장형저장장치 관리`);
 
-      runAllowAction('현황 > 매체제어 > 외장형저장장치 관리 > 허용');
+      runAllowAction(`${PAGE_DESC} > 외장형저장장치 관리 > 허용`);
       cy.wait(1000);
 
-      runBlockAction('현황 > 매체제어 > 외장형저장장치 관리 > 차단');
+      runBlockAction(`${PAGE_DESC} > 외장형저장장치 관리 > 차단`);
     });
 
     it('10-5) HID 장치 관리 페이지 진입 및 허용/차단 컨텍스트 메뉴 확인', () => {
-      cy.get('[style="opacity: 1; order: 2;"] > .ant-menu-title-content > a').click();
       cy.get('[data-node-key="hIDKeyboardSetting"]').click();
       cy.wait(2000);
-      cy.languagePack('현황 > 매체제어 > HID 장치 관리');
+      cy.languagePack(`${PAGE_DESC} > HID 장치 관리`);
 
-      runAllowAction('현황 > 매체제어 > HID 장치 관리 > 허용');
+      runAllowAction(`${PAGE_DESC} > HID 장치 관리 > 허용`);
       cy.wait(1000);
 
-      runBlockAction('현황 > 매체제어 > HID 장치 관리 > 차단');
+      runBlockAction(`${PAGE_DESC} > HID 장치 관리 > 차단`);
     });
   });
   // 언어팩 누락 누적 요약은 commands.js의 전역 after()에서 공통 출력된다.
@@ -1146,8 +1261,6 @@ describe('TTSC E2E 자동화 테스트', () => {
       '[style="display: flex; align-items: center; gap: 8px;"] > .ant-checkbox-wrapper > .ant-checkbox > .ant-checkbox-input';
 
     beforeEach(() => {
-      // cy.loginTTSC("pshyun43@inca.co.kr", "!Incasys2");
-      // cy.loginTTSC_STG("pshyun43@inca.co.kr", "!Incasys0");
       cy.viewport(1440, 900);
       cy.wait(1000);
       cy.chooseVisit('/organization/securityUSBNow');
@@ -1164,6 +1277,7 @@ describe('TTSC E2E 자동화 테스트', () => {
       cy.get('[style="opacity: 1; order: 3;"] > .ant-menu-title-content > a').click();
       cy.wait(1000);
       cy.get(CHECKBOX_SELECTOR).check();
+      cy.get(':nth-child(5) > .ant-checkbox > .ant-checkbox-input').click()
       cy.wait(2500);
       cy.languagePack('현황 > 보안USB > 일반정보');
 
@@ -1205,11 +1319,9 @@ describe('TTSC E2E 자동화 테스트', () => {
       cy.wait(2500);
       cy.languagePack('현황 > 보안USB > 장치관리');
 
-
-      runConfirmContextMenuAction(
-        ':nth-child(1) > .react-contexify__item__content',
-        '현황 > 보안USB > 장치관리 > 관리목록에서 삭제'
-      );
+      runContextMenuAction(0, '현황 > 보안USB > 장치관리 > 관리목록에서 삭제', {
+        needLeftClick: true,
+      });
     });
 
     it('11-5) 보안 USB 반출 페이지 확인', () => {
@@ -1258,32 +1370,79 @@ describe('TTSC E2E 자동화 테스트', () => {
     });
 
     it('11-8) 점검대장 페이지 및 점검 팝업 창 확인', () => {
+      cy.get('.organization_tree_showbtn').click() // 다른 언어로 할 경우 점검대장 페이지 탭이 짤려서 조직도 닫기버튼 추가한거임
       cy.get('[data-node-key="checkListInfo"]').click();
       cy.wait(1000);
       cy.get(CHECKBOX_SELECTOR).check();
       cy.wait(2500);
       cy.languagePack('현황 > 보안USB > 점검대장');
 
-      cy.get('[style="display: flex; align-items: center; gap: 8px;"] > :nth-child(4)').click();
+      cy.get('[style="display: flex; align-items: center; gap: 8px;"] > :nth-child(3)').click();
       cy.wait(1000);
       cy.languagePack('현황 > 보안USB > 점검대장 > 점검 팝업');
       cy.get('.ant-modal-close-x:visible').click({ force: true });
     });
   });
+  if (isTTS) {
+    describe('12) 현황 - 자산관리', () => {
+      const PAGE_DESC = '현황 > 자산관리';
+      const CHECKBOX_SELECTOR =
+        '[style="display: flex; align-items: center; gap: 8px;"] > .ant-checkbox-wrapper > .ant-checkbox > .ant-checkbox-input';
+  
+      beforeEach(() => {
+        // cy.loginTTS_STG("pshyun43@inca.co.kr", "!Incasys0");
+        cy.viewport(1440, 900);
+        cy.wait(1000);
+        cy.chooseVisit('/organization/assetManagement');
+  
+        cy.get('[style="opacity: 1; order: 4;"] > .ant-menu-title-content > a').click();
+        cy.wait(1000);
+        cy.get(CHECKBOX_SELECTOR).check();
+        cy.wait(2500);
+        cy.languagePack(PAGE_DESC);
+      });
+  
+      // 커스텀 명령 cy.runContextMenuAction 사용 (commands.js)
+      const runContextMenuAction = (itemIndex, desc, needLeftClick = false) =>
+        cy.runContextMenuAction(itemIndex, desc, { needLeftClick });
+  
+      it('12-1) 현황 > 자산관리 > 일반정보 페이지 진입 및 롤백 팝업 창 확인', () => {
+        cy.languagePack(PAGE_DESC);
+        runContextMenuAction(0, '현황 > 자산관리 > 일반정보 > 롤백 > 자산관리', true);
+      });
+  
+      it('12-2) 현황 > 자산관리 > 일반정보 페이지 진입 및 업데이트 팝업 창 확인', () => {
+        cy.languagePack(PAGE_DESC);
+        runContextMenuAction(1, '현황 > 자산관리 > 일반정보 > 업데이트 > 자산관리', true);
+      });
+  
+      it('12-3) 현황 > 자산관리 > 시스템 반출 페이지 확인', () => {
+        cy.languagePack(PAGE_DESC);
+        cy.contains('[data-node-key]', /시스템 반출|System Export|システム持ち出し|系统导出/).click();
+        cy.languagePack('현황 > 자산관리 > 시스템 반출');
+      });
+  
+      it('12-4) 현황 > 자산관리 > 시스템 반입 페이지 확인', () => {
+        cy.languagePack(PAGE_DESC);
+        cy.contains('[data-node-key]', /시스템 반입|System Import|システム持ち込み|系统导入/).click();
+        cy.languagePack('현황 > 자산관리 > 시스템 반입');
+      });
+  
+    });
+  }
 
-
-  describe('12) 현황 - 정책', () => {
+  describe('13) 현황 - 정책', () => {
     const PAGE_DESC = '현황 > 정책';
     const CHECKBOX_SELECTOR =
       '[style="display: flex; align-items: center; gap: 8px;"] > .ant-checkbox-wrapper > .ant-checkbox > .ant-checkbox-input';
 
     beforeEach(() => {
-      // cy.loginTTSC_STG("pshyun43@inca.co.kr", "!Incasys0");
+      // cy.loginTTS_STG("pshyun43@inca.co.kr", "!Incasys0");
       cy.viewport(1440, 900);
       cy.wait(1000);
       cy.chooseVisit('/organization/policynow');
 
-      cy.get('[style="opacity: 1; order: 4;"] > .ant-menu-title-content > a').click();
+      cy.get(`[style="opacity: 1; order: ${isTTS ? 5 : 4};"] > .ant-menu-title-content > a`).click();
       cy.wait(1000);
       cy.get(CHECKBOX_SELECTOR).check();
       cy.wait(2500);
@@ -1294,32 +1453,42 @@ describe('TTSC E2E 자동화 테스트', () => {
     const runContextMenuAction = (itemIndex, desc, needLeftClick = false) =>
       cy.runContextMenuAction(itemIndex, desc, { needLeftClick });
 
-    it('12-1) 현황 > 정책 페이지 진입 및 정책 배포 팝업 창 확인', () => {
+    it('13-1) 현황 > 정책 페이지 진입 및 정책 배포 팝업 창 확인', () => {
       cy.languagePack(PAGE_DESC);
       runContextMenuAction(0, '현황 > 정책 > 정책 > 정책배포', true);
     });
 
-    it('12-3) 현황 > 정책 페이지 진입 및 정책 갱신 팝업 창 확인', () => {
+    it('13-2) 현황 > 정책 페이지 진입 및 기간 정책 배포 팝업 창 확인', () => {
       cy.languagePack(PAGE_DESC);
-      runContextMenuAction(1, '현황 > 정책 > 정책 > 정책갱신', true);
+      runContextMenuAction(1, '현황 > 정책 > 정책 > 기간 정책배포', true);
     });
 
-    it('12-4) 현황 > 정책 페이지 진입 및 정책 고정 장치 설 팝업 창 확인', () => {
+    it('13-3) 현황 > 정책 페이지 진입 및 오프라인 정책 배포 팝업 창 확인', () => {
       cy.languagePack(PAGE_DESC);
-      runContextMenuAction(2, '현황 > 정책 > 정책 > 정책 고정 장치 설정', true);
+      runContextMenuAction(2, '현황 > 정책 > 정책 > 오프라인 정책배포', true);
+    });
+
+    it('13-4) 현황 > 정책 페이지 진입 및 정책 갱신 팝업 창 확인', () => {
+      cy.languagePack(PAGE_DESC);
+      runContextMenuAction(3, '현황 > 정책 > 정책 > 정책갱신', true);
+    });
+
+    it('13-5) 현황 > 정책 페이지 진입 및 정책 고정 장치 설 팝업 창 확인', () => {
+      cy.languagePack(PAGE_DESC);
+      runContextMenuAction(4, '현황 > 정책 > 정책 > 정책 고정 장치 설정', true);
     });
   });
 
-  describe('13) 현황 - 명령전송', () => {
+  describe('14) 현황 - 명령전송', () => {
     const PAGE_DESC = '현황 > 명령전송';
 
     beforeEach(() => {
-      // cy.loginTTSC_STG("pshyun43@inca.co.kr", "!Incasys0");
+      // cy.loginTTS_STG("pshyun43@inca.co.kr", "!Incasys0");
       cy.viewport(1440, 900);
       cy.wait(1000);
       cy.chooseVisit('/organization/agentnow');
 
-      cy.get('[style="opacity: 1; order: 5;"] > .ant-menu-title-content > a').click();
+      cy.get(`[style="opacity: 1; order: ${isTTS ? 6 : 5};"] > .ant-menu-title-content > a`).click();
       cy.wait(1000);
       cy.languagePack(PAGE_DESC);
       cy.wait(1000);
@@ -1346,7 +1515,7 @@ describe('TTSC E2E 자동화 테스트', () => {
       });
     };
 
-    it('13-1) 현황 > 명령전송 페이지 진입 및 명령전송 상세정보 팝업 확인', () => {
+    it('14-1) 현황 > 명령전송 페이지 진입 및 명령전송 상세정보 팝업 확인', () => {
       cy.languagePack(PAGE_DESC);
       clickRandomCommandDetail();
     });
@@ -1361,7 +1530,8 @@ describe('TTSC E2E 자동화 테스트', () => {
     firewall: '[style="opacity: 1; order: 2;"] > .ant-menu-title-content > a',
     media: '[style="opacity: 1; order: 3;"] > .ant-menu-title-content > a',
     securityUsb: '[style="opacity: 1; order: 4;"] > .ant-menu-title-content > a',
-    selfProtect: '[style="opacity: 1; order: 5;"] > .ant-menu-title-content > a',
+    selfProtect: `[style="opacity: 1; order: ${isTTS ? 6 : 5};"] > .ant-menu-title-content > a`,
+    assetManage: '[style="opacity: 1; order: 5;"] > .ant-menu-title-content > a', // TTS 전용
   };
 
   const closeVisibleModal = () => {
@@ -1387,8 +1557,8 @@ describe('TTSC E2E 자동화 테스트', () => {
   };
 
   const goPolicyPage = () => {
-    // cy.loginTTSC("pshyun43@inca.co.kr", "!Incasys1");
-    // cy.loginTTSC_STG("pshyun43@inca.co.kr", "!Incasys0");
+    // cy.loginTTS("pshyun43@inca.co.kr", "!Incasys1");
+    // cy.loginTTS_STG("pshyun43@inca.co.kr", "!Incasys0");
     cy.viewport(1440, 900);
     cy.wait(1000);
     cy.chooseVisit('/policy/agentPolicy');
@@ -1396,35 +1566,124 @@ describe('TTSC E2E 자동화 테스트', () => {
     cy.reload();
   };
 
-  describe('14) 정책 - 공통', () => {
+  // ===== 정책 페이지 공용 헬퍼 (describe들보다 위에 위치) =====
+  const SUCCESS_MSG_REGEX = /작업 성공|Operation successful|作業成功|操作成功/;
 
+  const TOOLBAR_ADD_BTN =
+    '.ant-pro-table-list-toolbar > .ant-pro-table-list-toolbar-container > .ant-pro-table-list-toolbar-right > [style="display: flex; align-items: center; gap: 8px;"] > div > .ant-btn-default';
+
+  const randomName = () => `AutoTesting_${Cypress._.random(1000, 9999)}`;
+
+  const randomIp = () =>
+    `${Cypress._.random(1, 254)}.${Cypress._.random(0, 255)}.${Cypress._.random(0, 255)}.${Cypress._.random(1, 254)}`;
+
+  // 숫자 + 영어 대문자 임의 N자
+  const randomCode = (len = 4) => {
+    const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
+    return Array.from({ length: len }, () => chars[Cypress._.random(0, chars.length - 1)]).join('');
+  };
+
+  // 트리 스위처들을 순서대로 펼침
+  const expandTreeNodes = (...childIndexes) => {
+    childIndexes.forEach((idx) => {
+      cy.get(`:nth-child(${idx}) > .ant-tree-switcher`).click();
+      cy.wait(1000);
+    });
+  };
+
+  // 정책 적용 → confirm → "작업 성공" 확인
+  const savePolicyAndExpectSuccess = () => {
+    cy.get('.policy_header___j_udE > .ant-btn').click();
+    cy.get('.ant-modal-confirm-btns > .ant-btn-primary').click();
+    cy.get('.ant-message-notice-content', { timeout: 10000 })
+      .should('be.visible')
+      .invoke('text')
+      .should('match', SUCCESS_MSG_REGEX);
+  };
+
+  // 추가 팝업 열기 → 언어팩 → 닫기 (저장 없이)
+  const openAddModalAndClose = (addBtnSelector, desc, { useFirst = false } = {}) => {
+    (useFirst ? cy.get(addBtnSelector).first() : cy.get(addBtnSelector)).click();
+    cy.wait(1000);
+    if (desc) cy.languagePack(desc);
+    closeVisibleModal();
+  };
+
+  // 추가 팝업 열기 → 언어팩 → 필드 입력(fill 콜백) → 모달 저장 → 정책 적용 → 성공 확인
+  const addItemAndSavePolicy = ({ addBtnSelector, desc, fill, useFirst = false }) => {
+    (useFirst ? cy.get(addBtnSelector).first() : cy.get(addBtnSelector)).click();
+    cy.wait(1000);
+    if (desc) cy.languagePack(desc);
+    if (fill) fill(randomName());
+    cy.get('.ant-modal-footer > div > .ant-btn').click();
+    savePolicyAndExpectSuccess();
+  };
+
+  // 모달의 가상 드라이브 명 select에서 테이블에 없는(미사용) 드라이브 선택
+  const selectUnusedDrive = () => {
+    cy.get('body').then(($body) => {
+      const used = [...$body.find('.ant-table-row a.ant-typography')]
+        .map((el) => el.innerText.replace(/\s/g, ''))
+        .filter((t) => /^\([A-Z]:\)$/.test(t));
+
+      cy.get('.ant-modal-content .ant-select').first().click();
+      cy.get('.ant-select-dropdown:visible .ant-select-item-option')
+        .filter((i, el) => {
+          const title = (el.getAttribute('title') || el.innerText).replace(/\s/g, '');
+          return /^\([A-Z]:\)$/.test(title) && !used.includes(title);
+        })
+        .should('have.length.greaterThan', 0)
+        .first()
+        .click();
+    });
+  };
+
+  // select 드롭다운 열고 옵션 선택
+  //  - match 가 정규식/문자열이면 해당 옵션 선택
+  //  - 없으면 랜덤으로 하나 선택
+  const selectDropdownOption = (triggerSelector, match) => {
+    cy.get(triggerSelector).click();
+
+    // 드롭다운 옵션이 뜰 때까지 대기
+    cy.get('.ant-select-dropdown:visible .ant-select-item-option').should('be.visible');
+
+    cy.get('.ant-select-dropdown:visible .ant-select-item-option').then(($opts) => {
+      const options = [...$opts];
+
+      let target;
+      if (match) {
+        target = options.find((el) => {
+          const title = (el.getAttribute('title') || el.innerText).trim();
+          return typeof match === 'string' ? title.includes(match) : match.test(title);
+        });
+      } else {
+        target = options[Cypress._.random(0, options.length - 1)]; // 랜덤 선택
+      }
+
+      expect(target, '선택할 드롭다운 옵션').to.exist;
+      cy.wrap(target).click();
+    });
+  };
+
+  describe('15) 정책 - 공통', () => {
     beforeEach(() => {
+      //cy.loginTTS('admin01', '!Incasys0');
       goPolicyPage();
     });
 
-    it('14-1) 정책 정보 갱신 메시지 확인', () => {
+    it('15-1) 정책 정보 갱신 메시지 확인', () => {
       cy.get(POLICY_REFRESH_BUTTON).click();
       cy.get('.ant-message-custom-content > :nth-child(2)')
         .invoke('text')
-        .should(
-          'match',
-          /정책 정보가 이전과 같습니다.|Policy information is the same as before.|ポリシー情報が以前と同じです。|策略信息与之前相同。/
-        );
+        .should('match', /정책 정보가 이전과 같습니다.|Policy information is the same as before.|ポリシー情報が以前と同じです。|策略信息与之前相同。/);
     });
 
-    it('14-2) 2depth 메뉴 반복 클릭', () => {
+    it('15-2) 2depth 메뉴 반복 클릭', () => {
       const tabs = [
-        tabSelectors.agent,
-        tabSelectors.endpoint,
-        tabSelectors.firewall,
-        tabSelectors.media,
-        tabSelectors.securityUsb,
-        tabSelectors.selfProtect,
+        tabSelectors.agent, tabSelectors.endpoint, tabSelectors.firewall, tabSelectors.media,
+        tabSelectors.securityUsb, tabSelectors.selfProtect,// tabSelectors.assetManage,
       ];
-
-      const repeatCount = 2;
-
-      for (let i = 0; i < repeatCount; i++) {
+      for (let i = 0; i < 2; i++) {
         cy.log(`===== 반복 시작: ${i + 1}회차 =====`);
         tabs.forEach((selector) => {
           cy.get(selector).click();
@@ -1433,208 +1692,236 @@ describe('TTSC E2E 자동화 테스트', () => {
       }
     });
   });
-  describe('15) 정책 > 에이전트', () => {
 
+  describe('16) 정책 > 에이전트', () => {
     beforeEach(() => {
       cy.viewport(1440, 900);
       goPolicyPage();
       openTab(tabSelectors.agent);
     });
 
-    it('15-1) 업데이트 설정 페이지 및 업데이트 추가 팝업 확인', () => {
+    it('16-1) 업데이트 설정 페이지 및 업데이트 항목 추가 후 저장 동작 확인', () => {
       clickTreeAndCheck(':nth-child(4) > .ant-tree-node-content-wrapper > .ant-tree-title', '정책 > 엔드포인트 > 업데이트 설정');
-
-      cy.get('[style="display: flex; align-items: center; gap: 8px;"] > div > .ant-btn-default').click();
-      cy.wait(1500);
-      cy.languagePack('정책 > 에이전트 > 업데이트 설정 > 추가 팝업');
-      closeVisibleModal();
+      addItemAndSavePolicy({
+        addBtnSelector: '[style="display: flex; align-items: center; gap: 8px;"] > div > .ant-btn-default',
+        desc: '정책 > 에이전트 > 업데이트 설정 > 추가 팝업',
+        fill: (name) => cy.get('#reserve_update_name').clear().type(name),
+      });
     });
 
-    it('15-2) 일반 설정 페이지 확인', () => {
+    it('16-2) 일반 설정 페이지 확인', () => {
       clickTreeAndCheck(':nth-child(3) > .ant-tree-node-content-wrapper > .ant-tree-title', '정책 > 에이전트 > 일반 설정');
     });
   });
 
-  describe('16) 정책 > 엔드포인트', () => {
+  describe('17) 정책 > 엔드포인트', () => {
     beforeEach(() => {
       cy.viewport(1440, 900);
+      //cy.loginTTS('admin01', '!Incasys0');
+      loginByMode()
       goPolicyPage();
       openTab(tabSelectors.endpoint);
-
     });
 
-    it('16-1) 검사설정 > 기본 검사 페이지 확인', () => {
-      cy.get(':nth-child(3) > .ant-tree-switcher').click(); // 위협 방지 펼치기
-      cy.wait(1000)
-      cy.get(':nth-child(4) > .ant-tree-switcher').click(); // 검사 설정 펼치기
-      cy.wait(1000)
-      cy.get(':nth-child(11) > .ant-tree-switcher').click(); // 스마트보호 펼치기
-      cy.wait(1000)
+    it('17-1) 검사설정 > 기본 검사 페이지 확인', () => {
+      expandTreeNodes(3, 4, 11);
+      cy.wait(1000);
       clickTreeAndCheck(':nth-child(6) > .ant-tree-node-content-wrapper > .ant-tree-title', '정책 > 검사설정 > 기본 검사');
     });
 
-    it('16-2) 검사설정 > 정밀 검사 페이지 및 정밀 검사 파일경로 추가 팝업 확인', () => {
-      cy.get(':nth-child(3) > .ant-tree-switcher').click(); // 위협 방지 펼치기
-      cy.wait(1000)
-      cy.get(':nth-child(4) > .ant-tree-switcher').click(); // 검사 설정 펼치기
-      cy.wait(1000)
+    it('17-2) 검사설정 > 정밀 검사 페이지 및 정밀 검사 항목 추가 후 저장 동작 확인', () => {
+      expandTreeNodes(3, 4);
+      cy.wait(1000);
       clickTreeAndCheck(':nth-child(7) > .ant-tree-node-content-wrapper > .ant-tree-title', '정책 > 검사설정 > 정밀 검사');
+      addItemAndSavePolicy({
+        addBtnSelector: `:nth-child(5) > .ant-card-body > .ant-pro-table > .ant-pro-card > .ant-pro-card-body > ${TOOLBAR_ADD_BTN}`,
+        desc: '정책 > 엔드포인트 > 정밀 검사 > 추가 팝업',
+        fill: (name) => {
+          cy.get('.ant-col-md-12 > .ant-select > .ant-select-selector > .ant-select-selection-item').click();
+          cy.wait(1000);
 
-      cy.get(':nth-child(5) > .ant-card-body > .ant-pro-table > .ant-pro-card > .ant-pro-card-body > .ant-pro-table-list-toolbar > .ant-pro-table-list-toolbar-container > .ant-pro-table-list-toolbar-right > [style="display: flex; align-items: center; gap: 8px;"] > div > .ant-btn-default').click();
-      closeVisibleModal();
+          // 가상 리스트가 선택값 위치로 스크롤돼 있을 수 있어 맨 위로 올린 뒤 '직접 입력' 선택
+          cy.get('.ant-select-dropdown:visible .rc-virtual-list-holder')
+            .scrollTo('top', { ensureScrollable: false });
+
+          cy.contains(
+            '.ant-select-dropdown:visible .ant-select-item-option-content',
+            /^(직접\s*입력|Direct\s*input|直接入力|直接输入)$/
+          ).click();
+
+          cy.get('.ant-col-md-11 > .ant-input').clear().type(name);
+        },
+      });
     });
 
-    it('16-3) 검사설정 > 예약 검사 페이지 및 예약 검사 추가 팝업 확인', () => {
-      cy.get(':nth-child(3) > .ant-tree-switcher').click(); // 위협 방지 펼치기
-      cy.wait(1000)
-      cy.get(':nth-child(4) > .ant-tree-switcher').click(); // 검사 설정 펼치기
-      cy.wait(1000)
+    it('17-3) 검사설정 > 예약 검사 페이지 및 예약 검사 추가 팝업 확인', () => {
+      expandTreeNodes(3, 4);
+      cy.wait(1000);
       clickTreeAndCheck(':nth-child(8) > .ant-tree-node-content-wrapper > .ant-tree-title', '정책 > 검사설정 > 예약 검사');
-
-      cy.get('#scheduled_scan > .ant-card > .ant-card-body > .ant-pro-table > .ant-pro-card > .ant-pro-card-body > .ant-pro-table-list-toolbar > .ant-pro-table-list-toolbar-container > .ant-pro-table-list-toolbar-right > [style="display: flex; align-items: center; gap: 8px;"] > div > .ant-btn-default').click();
-      closeVisibleModal();
+      addItemAndSavePolicy({
+        addBtnSelector: `#scheduled_scan > .ant-card > .ant-card-body > .ant-pro-table > .ant-pro-card > .ant-pro-card-body > ${TOOLBAR_ADD_BTN}`,
+        desc: '정책 > 엔드포인트 > 예약 검사 > 추가 팝업',
+        fill: (name) => cy.get('#txmedic_schedule_name').clear().type(name),
+      });
     });
 
-    it('16-4) 검사설정 > 탐색기 검사 페이지 확인', () => {
-      cy.get(':nth-child(3) > .ant-tree-switcher').click(); // 위협 방지 펼치기
-      cy.wait(1000)
-      cy.get(':nth-child(4) > .ant-tree-switcher').click(); // 검사 설정 펼치기
-      cy.wait(1000)
+    it('17-4) 검사설정 > 탐색기 검사 페이지 확인', () => {
+      expandTreeNodes(3, 4);
+      cy.wait(1000);
       clickTreeAndCheck(':nth-child(9) > .ant-tree-node-content-wrapper > .ant-tree-title', '정책 > 검사설정 > 탐색기 검사');
     });
 
-    it('16-5) 검사설정 > 실시간 검사 페이지 확인', () => {
-      cy.get(':nth-child(3) > .ant-tree-switcher').click(); // 위협 방지 펼치기
-      cy.wait(1000)
-      cy.get(':nth-child(4) > .ant-tree-switcher').click(); // 검사 설정 펼치기
-      cy.wait(1000)
+    it('17-5) 검사설정 > 실시간 검사 페이지 확인', () => {
+      expandTreeNodes(3, 4);
+      cy.wait(1000);
       clickTreeAndCheck(':nth-child(5) > .ant-tree-node-content-wrapper > .ant-tree-title', '정책 > 엔드포인트 > 실시간 검사', 1500);
     });
 
-    it('16-6) 예외설정 페이지 검사 예외 설정 추가 팝업 확인', () => {
-      cy.get(':nth-child(3) > .ant-tree-switcher').click(); // 위협 방지 펼치기
-      cy.wait(1000)
-      cy.get(':nth-child(4) > .ant-tree-switcher').click(); // 검사 설정 펼치기
-      cy.wait(1000)
+    it('17-6) 예외설정 페이지 검사 예외 설정 항목 추가 후 저장 동작 확인', () => {
+      expandTreeNodes(3, 4);
+      cy.wait(1000);
       cy.get(':nth-child(10) > .ant-tree-node-content-wrapper > .ant-tree-title').click();
       cy.wait(1000);
-
-      cy.get(':nth-child(2) > .ant-card > .ant-card-body > .ant-pro-table > .ant-pro-card > .ant-pro-card-body > .ant-pro-table-list-toolbar > .ant-pro-table-list-toolbar-container > .ant-pro-table-list-toolbar-right > [style="display: flex; align-items: center; gap: 8px;"] > div > .ant-btn-default').click();
-      closeVisibleModal();
+      addItemAndSavePolicy({
+        addBtnSelector: `:nth-child(2) > .ant-card > .ant-card-body > .ant-pro-table > .ant-pro-card > .ant-pro-card-body > ${TOOLBAR_ADD_BTN}`,
+        desc: '정책 > 엔드포인트 > 예외 설정 > 추가 팝업',
+        fill: (name) => cy.get('#txmedic_exception_value').clear().type(name),
+      });
     });
 
-    it('16-7) 스마트보호 > 랜섬웨어 방지 페이지 및 보호폴더 추가 팝업/예외 프로세스 추가 팝업 확인', () => {
-      cy.get(':nth-child(4) > .ant-tree-switcher').click(); // 스마트보호 펼치기
-      cy.wait(1000)
+    it('17-7) 스마트보호 > 랜섬웨어 방지 페이지 및 보호폴더/예외 프로세스 항목 추가 후 저장 동작 확인', () => {
+      expandTreeNodes(4);
+      cy.wait(1000);
       clickTreeAndCheck(':nth-child(5) > .ant-tree-node-content-wrapper > .ant-tree-title', '정책 > 스마트보호 > 랜섬웨어 방지');
-
-      cy.get('#ransomware_protection > :nth-child(3) > .ant-card-body > :nth-child(4) > .ant-pro-card > .ant-pro-card-body > .ant-pro-table-list-toolbar > .ant-pro-table-list-toolbar-container > .ant-pro-table-list-toolbar-right > [style="display: flex; align-items: center; gap: 8px;"] > div > .ant-btn-default')
-        .first()
-        .click();
-      cy.wait(1000);
-      cy.languagePack('정책 > 스마트보호 > 랜섬웨어 방지 > 보호폴더 추가 팝업');
-      closeVisibleModal();
-
-      cy.get('#ransomware_protection > :nth-child(3) > .ant-card-body > :nth-child(7) > .ant-pro-card > .ant-pro-card-body > .ant-pro-table-list-toolbar > .ant-pro-table-list-toolbar-container > .ant-pro-table-list-toolbar-right > [style="display: flex; align-items: center; gap: 8px;"] > div > .ant-btn-default').click();
-      cy.wait(1000);
-      cy.languagePack('정책 > 스마트보호 > 랜섬웨어 방지 > 예외 프로세스 추가 팝업');
-      closeVisibleModal();
+      addItemAndSavePolicy({
+        addBtnSelector: `#ransomware_protection > :nth-child(3) > .ant-card-body > :nth-child(4) > .ant-pro-card > .ant-pro-card-body > ${TOOLBAR_ADD_BTN}`,
+        desc: '정책 > 스마트보호 > 랜섬웨어 방지 > 보호폴더 추가 팝업',
+        useFirst: true,
+        fill: (name) => cy.get('#txrsmware_protect_folder_value').clear().type(name),
+      });
+      addItemAndSavePolicy({
+        addBtnSelector: `#ransomware_protection > :nth-child(3) > .ant-card-body > :nth-child(7) > .ant-pro-card > .ant-pro-card-body > ${TOOLBAR_ADD_BTN}`,
+        desc: '정책 > 스마트보호 > 랜섬웨어 방지 > 예외 프로세스 추가 팝업',
+        fill: (name) => cy.get('#txrsmware_allow_proc_value').clear().type(name),
+      });
     });
 
-    it('16-8) 스마트보호 > 악성 행위기반 방지 페이지 및 예외 파일/프로세스 설정 추가 팝업 확인', () => {
-      cy.get(':nth-child(4) > .ant-tree-switcher').click(); // 스마트보호 펼치기
-      cy.wait(1000)
+    it('17-8) 스마트보호 > 악성 행위기반 방지 페이지 및 예외 파일/프로세스 설정 항목 추가 후 저장 동작 확인', () => {
+      expandTreeNodes(4);
+      cy.wait(1000);
       clickTreeAndCheck(':nth-child(6) > .ant-tree-node-content-wrapper > .ant-tree-title', '정책 > 스마트보호 > 악성 행위기반 방지');
-
-      cy.get('#apt_protection > :nth-child(3) > .ant-card-body > :nth-child(4) > .ant-pro-card > .ant-pro-card-body > .ant-pro-table-list-toolbar > .ant-pro-table-list-toolbar-container > .ant-pro-table-list-toolbar-right > [style="display: flex; align-items: center; gap: 8px;"] > div > .ant-btn-default').click();
-      cy.wait(1000);
-      cy.languagePack('정책 > 스마트보호 > 악성 행위기반 방지 > 예외 파일 설정 추가 팝업');
-      closeVisibleModal();
-
-      cy.get('#apt_protection > :nth-child(3) > .ant-card-body > :nth-child(7) > .ant-pro-card > .ant-pro-card-body > .ant-pro-table-list-toolbar > .ant-pro-table-list-toolbar-container > .ant-pro-table-list-toolbar-right > [style="display: flex; align-items: center; gap: 8px;"] > div > .ant-btn-default').click();
-      cy.wait(1000);
-      cy.languagePack('정책 > 스마트보호 > 악성 행위기반 방지 > 예외 프로세스 설정 추가 팝업');
-      closeVisibleModal();
+      addItemAndSavePolicy({
+        addBtnSelector: `#apt_protection > :nth-child(3) > .ant-card-body > :nth-child(4) > .ant-pro-card > .ant-pro-card-body > ${TOOLBAR_ADD_BTN}`,
+        desc: '정책 > 스마트보호 > 악성 행위기반 방지 > 예외 파일 설정 추가 팝업',
+        fill: (name) => cy.get('#txapt_allow_file_value').clear().type(name),
+      });
+      addItemAndSavePolicy({
+        addBtnSelector: `#apt_protection > :nth-child(3) > .ant-card-body > :nth-child(7) > .ant-pro-card > .ant-pro-card-body > ${TOOLBAR_ADD_BTN}`,
+        desc: '정책 > 스마트보호 > 악성 행위기반 방지 > 예외 프로세스 설정 추가 팝업',
+        fill: (name) => cy.get('#txapt_allow_proc_value').clear().type(name),
+      });
     });
 
-    it('16-9) 스마트보호 > MBR 보호 페이지 및 예외 파일/프로세스 설정 추가 팝업 확인', () => {
-      cy.get(':nth-child(4) > .ant-tree-switcher').click(); // 스마트보호 펼치기
-      cy.wait(1000)
+    it('17-9) 스마트보호 > MBR 보호 페이지 및 예외 파일/프로세스 설정 항목 추가 후 저장 동작 확인', () => {
+      expandTreeNodes(4);
+      cy.wait(1000);
       clickTreeAndCheck(':nth-child(7) > .ant-tree-node-content-wrapper > .ant-tree-title', '정책 > 스마트보호 > MBR 보호');
-
-      cy.get('#mbr_protection > :nth-child(2) > .ant-card-body > .ant-pro-table > .ant-pro-card > .ant-pro-card-body > .ant-pro-table-list-toolbar > .ant-pro-table-list-toolbar-container > .ant-pro-table-list-toolbar-right > [style="display: flex; align-items: center; gap: 8px;"] > div > .ant-btn-default').click();
-      cy.wait(1000);
-      cy.languagePack('정책 > 스마트보호 > MBR 보호 > 예외 설정 드라이브 추가 팝업');
-      closeVisibleModal();
-
-      cy.get('#mbr_protection > :nth-child(3) > .ant-card-body > .ant-pro-table > .ant-pro-card > .ant-pro-card-body > .ant-pro-table-list-toolbar > .ant-pro-table-list-toolbar-container > .ant-pro-table-list-toolbar-right > [style="display: flex; align-items: center; gap: 8px;"] > div > .ant-btn-default').click();
-      cy.wait(1000);
-      cy.languagePack('정책 > 스마트보호 > MBR 보호 > 예외 설정 프로세스 추가 팝업');
-      closeVisibleModal();
+      addItemAndSavePolicy({
+        addBtnSelector: `#mbr_protection > :nth-child(2) > .ant-card-body > .ant-pro-table > .ant-pro-card > .ant-pro-card-body > ${TOOLBAR_ADD_BTN}`,
+        desc: '정책 > 스마트보호 > MBR 보호 > 예외 설정 드라이브 추가 팝업',
+        fill: (name) => {
+          selectUnusedDrive();
+        },
+      });
+      addItemAndSavePolicy({
+        addBtnSelector: `#mbr_protection > :nth-child(3) > .ant-card-body > .ant-pro-table > .ant-pro-card > .ant-pro-card-body > ${TOOLBAR_ADD_BTN}`,
+        desc: '정책 > 스마트보호 > MBR 보호 > 예외 설정 프로세스 추가 팝업',
+        fill: (name) => cy.get('#txmbr_allow_proc_value').clear().type(name),
+      });
     });
   });
 
-  describe('17) 정책 > 방화벽', () => {
+  describe('18) 정책 > 방화벽', () => {
     beforeEach(() => {
       cy.viewport(1440, 900);
+      //cy.loginTTS('admin01', '!Incasys0');
       goPolicyPage();
       openTab(tabSelectors.firewall);
     });
 
-    it('17-1) 일반 설정 페이지 확인', () => {
+    it('18-1) 일반 설정 페이지 확인', () => {
       cy.languagePack('정책 > 방화벽 > 일반 설정');
     });
 
-    it('17-2) 침입 차단 기능 페이지 및 칩입 차단 추가 팝업 확인', () => {
+    it('18-2) 침입 차단 기능 페이지 및 칩입 차단 항목 추가 후 저장 동작 확인', () => {
       clickTreeAndCheck(':nth-child(4) > .ant-tree-node-content-wrapper > .ant-tree-title', '정책 > 방화벽 > 침입 차단 기능');
-
-      cy.get('#intrusionPrevention > .ant-card > .ant-card-body > .ant-pro-table > .ant-pro-card > .ant-pro-card-body > .ant-pro-table-list-toolbar > .ant-pro-table-list-toolbar-container > .ant-pro-table-list-toolbar-right > [style="display: flex; align-items: center; gap: 8px;"] > div > .ant-btn-default').click();
-      cy.wait(1000);
-      cy.languagePack('정책 > 방화벽 > 침입 차단 기능 > 침입 차단 추가 팝업');
-      closeVisibleModal();
+      addItemAndSavePolicy({
+        addBtnSelector: `#intrusionPrevention > .ant-card > .ant-card-body > .ant-pro-table > .ant-pro-card > .ant-pro-card-body > ${TOOLBAR_ADD_BTN}`,
+        desc: '정책 > 방화벽 > 침입 차단 기능 > 침입 차단 추가 팝업',
+        fill: (name) => {
+          cy.get('#txnet_ips_rule_name').clear().type(name);
+          cy.get('#txnet_ips_rule_localip_start').clear().type(randomIp());
+          cy.get('#txnet_ips_rule_remoteip_start').clear().type(randomIp());
+        },
+      });
     });
 
-    it('17-3) 프로그램 인증 기능 페이지 확인 및 프로그램 인증 추가 팝업 확인', () => {
+    it('18-3) 프로그램 인증 기능 페이지 확인 및 프로그램 인증 항목 추가 후 저장 동작 확인', () => {
       clickTreeAndCheck(':nth-child(5) > .ant-tree-node-content-wrapper > .ant-tree-title', '정책 > 방화벽 > 프로그램 인증 기능');
-
-      cy.get('#programAuthentication > .ant-card > .ant-card-body > .ant-pro-table > .ant-pro-card > .ant-pro-card-body > .ant-pro-table-list-toolbar > .ant-pro-table-list-toolbar-container > .ant-pro-table-list-toolbar-right > [style="display: flex; align-items: center; gap: 8px;"] > div > .ant-btn-default').click();
-      cy.wait(1000);
-      cy.languagePack('정책 > 방화벽 > 프로그램 인증 기능 > 프로그램 인증 추가 팝업');
-      closeVisibleModal();
+      addItemAndSavePolicy({
+        addBtnSelector: `#programAuthentication > .ant-card > .ant-card-body > .ant-pro-table > .ant-pro-card > .ant-pro-card-body > ${TOOLBAR_ADD_BTN}`,
+        desc: '정책 > 방화벽 > 프로그램 인증 기능 > 프로그램 인증 추가 팝업',
+        fill: (name) => cy.get('#txnet_prog_auth_rule_pathname').clear().type(name),
+      });
     });
 
-    it('17-4) 기타 보안 기능 페이지 및 공유 폴더 접근 기능 허용/웹사이트 차단 추가 팝업 확인', () => {
+    it('18-4) 기타 보안 기능 페이지 및 공유 폴더 접근 기능 허용/웹사이트 차단 항목 추가 후 저장 동작 확인', () => {
       clickTreeAndCheck(':nth-child(6) > .ant-tree-node-content-wrapper > .ant-tree-title', '정책 > 방화벽 > 기타 보안 기능');
-
-      cy.get(':nth-child(2) > .ant-card-body > .ant-pro-table > .ant-pro-card > .ant-pro-card-body > .ant-pro-table-list-toolbar > .ant-pro-table-list-toolbar-container > .ant-pro-table-list-toolbar-right > [style="display: flex; align-items: center; gap: 8px;"] > div > .ant-btn-default').click();
-      cy.languagePack('정책 > 방화벽 > 기타 보안 기능 > 공유 폴더 접근 기능 허용 팝업');
-      closeVisibleModal();
-
-      cy.get(':nth-child(5) > .ant-card-body > .ant-pro-table > .ant-pro-card > .ant-pro-card-body > .ant-pro-table-list-toolbar > .ant-pro-table-list-toolbar-container > .ant-pro-table-list-toolbar-right > [style="display: flex; align-items: center; gap: 8px;"] > div > .ant-btn-default').click();
-      cy.wait(1000);
-      cy.languagePack('정책 > 방화벽 > 기타 보안 기능 > 웹사이트 차단 추가 팝업');
-      closeVisibleModal();
+      addItemAndSavePolicy({
+        addBtnSelector: `:nth-child(2) > .ant-card-body > .ant-pro-table > .ant-pro-card > .ant-pro-card-body > ${TOOLBAR_ADD_BTN}`,
+        desc: '정책 > 방화벽 > 기타 보안 기능 > 공유 폴더 접근 기능 허용 팝업',
+        fill: (name) => {
+          cy.get('#txnet_blocksharedfolder_rule_name').clear().type(name);
+          cy.get('#txnet_blocksharedfolder_rule_remoteip_start').clear().type(randomIp());
+        },
+      });
+      addItemAndSavePolicy({
+        addBtnSelector: `:nth-child(5) > .ant-card-body > .ant-pro-table > .ant-pro-card > .ant-pro-card-body > ${TOOLBAR_ADD_BTN}`,
+        desc: '정책 > 방화벽 > 기타 보안 기능 > 웹사이트 차단 추가 팝업',
+        fill: (name) => {
+          cy.get('#txnet_blocksite_rule_name').clear().type(name);
+          cy.get('#txnet_blocksite_rule_hostname').clear().type('www.inca.co.kr'); // ← 마크다운 링크 artifact 정정
+        },
+      });
     });
   });
 
-  describe('18) 정책 > 매체제어', () => {
+  describe('19) 정책 > 매체제어', () => {
     beforeEach(() => {
       cy.viewport(1440, 900);
+      // cy.loginTTS('admin01', '!Incasys0');
       goPolicyPage();
       openTab(tabSelectors.media);
     });
 
-    it('18-1) 일반설정 페이지 확인', () => {
+    it('19-1) 일반설정 페이지 확인', () => {
       clickTreeAndCheck(':nth-child(4) > .ant-tree-node-content-wrapper > .ant-tree-title', '정책 > 매체제어 > 일반설정', 1500);
     });
 
-    it('18-2) USB 개별 장치 관리 페이지 및 추가/불러오기 팝업 확인', () => {
+    it('19-2) USB 개별 장치 관리 페이지 및 장치 항목 추가 후 저장 동작 확인/불러오기 팝업 확인', () => {
       clickTreeAndCheck(':nth-child(5) > .ant-tree-node-content-wrapper > .ant-tree-title', '정책 > 매체제어 > USB 개별 장치 관리');
 
-      cy.get('#usbDevices > .ant-pro-table > .ant-pro-card > .ant-pro-card-body > .ant-pro-table-list-toolbar > .ant-pro-table-list-toolbar-container > .ant-pro-table-list-toolbar-right > [style="display: flex; align-items: center; gap: 8px;"] > div > .addButton').click();
+      cy.get(`#usbDevices > .ant-pro-table > .ant-pro-card > .ant-pro-card-body > .ant-pro-table-list-toolbar > .ant-pro-table-list-toolbar-container > .ant-pro-table-list-toolbar-right > [style="display: flex; align-items: center; gap: 8px;"] > div > .addButton`).click();
       cy.wait(1000);
       cy.languagePack('정책 > 매체제어 > USB 개별 장치 관리 > USB 개발 장치 관리 추가 팝업');
-      closeVisibleModal();
+      cy.get('.ant-pro-card-body > .ant-btn').click();
+      cy.get(':nth-child(1) > .ant-form-item > .ant-row > .ant-col > :nth-child(1) > .ant-form-item-control-input > .ant-form-item-control-input-content > .ant-input-affix-wrapper > .ant-input').clear().type(randomCode());
+      cy.get(':nth-child(2) > .ant-form-item > .ant-row > .ant-col > :nth-child(1) > .ant-form-item-control-input > .ant-form-item-control-input-content > .ant-input-affix-wrapper > .ant-input').clear().type(randomCode());
+      cy.get(':nth-child(3) > .ant-form-item > .ant-row > .ant-col > .ant-form-item-control-input > .ant-form-item-control-input-content > .ant-input-affix-wrapper > .ant-input').clear().type(randomCode(9));
+      cy.get('#txmedia_usb_request_msg').clear().type(randomName());
+      cy.get(':nth-child(4) > div > a').click();
+      cy.get('.ant-modal-footer > div > .ant-btn').click();
+      savePolicyAndExpectSuccess();
 
       cy.get('[style="display: flex; align-items: center; gap: 8px;"] > div > :nth-child(3)').click();
       cy.wait(1000);
@@ -1642,146 +1929,270 @@ describe('TTSC E2E 자동화 테스트', () => {
       closeVisibleModal();
     });
 
-    it('18-3) 프로세스 허용/차단 페이지 및 추가 팝업 확인', () => {
+    it('19-3) 프로세스 허용/차단 페이지 및 프로세 항목 추가 후 저장 동작 확인', () => {
       clickTreeAndCheck(':nth-child(6) > .ant-tree-node-content-wrapper > .ant-tree-title', '정책 > 매체제어 > 프로세스 허용/차단');
-
-      cy.get('#allowBlockProcesses > .ant-pro-table > .ant-pro-card > .ant-pro-card-body > .ant-pro-table-list-toolbar > .ant-pro-table-list-toolbar-container > .ant-pro-table-list-toolbar-right > [style="display: flex; align-items: center; gap: 8px;"] > div > .ant-btn-default').click();
-      cy.wait(1000);
-      cy.languagePack('정책 > 매체제어 > 프로세스 허용/차단 > 프로세스 허용/차단 추가 팝업');
-      cy.get('.ant-modal-wrap:visible').find('.ant-modal-close-x').first().click({ force: true });
+      addItemAndSavePolicy({
+        addBtnSelector: `#allowBlockProcesses > .ant-pro-table > .ant-pro-card > .ant-pro-card-body > ${TOOLBAR_ADD_BTN}`,
+        desc: '정책 > 매체제어 > 프로세스 허용/차단 > 프로세스 허용/차단 추가 팝업',
+        fill: (name) => {
+          cy.get('#txmedia_process_name').clear().type(name);
+          cy.get('#txmedia_process_remark').clear().type(name);
+        },
+      });
     });
 
-    it('18-4) 로그 예외 관리 페이지 및 추가 팝업 확인', () => {
+    it('19-4) 로그 예외 관리 페이지 및 예외 항목 추가 후 저장 동작 확인', () => {
       clickTreeAndCheck(':nth-child(7) > .ant-tree-node-content-wrapper > .ant-tree-title', '정책 > 매체제어 > 로그 예외 관리');
-
-      cy.get('#logExceptions > .ant-pro-table > .ant-pro-card > .ant-pro-card-body > .ant-pro-table-list-toolbar > .ant-pro-table-list-toolbar-container > .ant-pro-table-list-toolbar-right > [style="display: flex; align-items: center; gap: 8px;"] > div > .ant-btn-default').click();
-      cy.wait(1000);
-      cy.languagePack('정책 > 매체제어 > 로그 예외 관리 > 로그 예외 관리 추가 팝업');
-      clickVisibleModalClose();
+      addItemAndSavePolicy({
+        addBtnSelector: `#logExceptions > .ant-pro-table > .ant-pro-card > .ant-pro-card-body > ${TOOLBAR_ADD_BTN}`,
+        desc: '정책 > 매체제어 > 로그 예외 관리 > 로그 예외 관리 추가 팝업',
+        fill: (name) => {
+          cy.get('.ant-col-md-11 > .ant-input').clear().type(name);
+          cy.get('#txmedia_log_except_remark').clear().type(name);
+        },
+      });
     });
 
-    it('18-5) HID 장치 관리 페이지 및 추가 팝업 확인', () => {
+    it('19-5) HID 장치 관리 페이지 및 HID 장치 항목 추가 후 저장 동작 확인', () => {
       clickTreeAndCheck(':nth-child(8) > .ant-tree-node-content-wrapper > .ant-tree-title', '정책 > 매체제어 > HID 장치 관리');
-
-      cy.get('#hidExceptions > .ant-pro-table > .ant-pro-card > .ant-pro-card-body > .ant-pro-table-list-toolbar > .ant-pro-table-list-toolbar-container > .ant-pro-table-list-toolbar-right > [style="display: flex; align-items: center; gap: 8px;"] > div > .ant-btn-default').click();
-      cy.wait(1000);
-      cy.languagePack('정책 > 매체제어 > HID 장치 관리 > HID 장치 관리 추가 팝업');
-      clickVisibleModalClose();
+      addItemAndSavePolicy({
+        addBtnSelector: `#hidExceptions > .ant-pro-table > .ant-pro-card > .ant-pro-card-body > ${TOOLBAR_ADD_BTN}`,
+        desc: '정책 > 매체제어 > HID 장치 관리 > HID 장치 관리 추가 팝업',
+        fill: (name) => {
+          cy.get('#txmedia_hid_keyboard_allow_vid').clear().type(randomCode());
+          cy.get('#txmedia_hid_keyboard_allow_pid').clear().type(randomCode());
+          cy.get('#description').clear().type(name);
+        },
+      });
     });
 
-    it('18-6) 공유폴더 예외 관리 페이지 및 추가 팝업 확인', () => {
+    it('19-6) 공유폴더 예외 관리 페이지 및 예외 공유폴더 항목 추가 후 저장 동작 확인', () => {
       clickTreeAndCheck(':nth-child(9) > .ant-tree-node-content-wrapper > .ant-tree-title', '정책 > 매체제어 > 공유폴더 예외 관리');
-
-      cy.get('#tdriveExceptions > .ant-pro-table > .ant-pro-card > .ant-pro-card-body > .ant-pro-table-list-toolbar > .ant-pro-table-list-toolbar-container > .ant-pro-table-list-toolbar-right > [style="display: flex; align-items: center; gap: 8px;"] > div > .ant-btn-default').click();
-      cy.wait(1000);
-      cy.languagePack('정책 > 매체제어 > 공유폴더 예외 관리 > 공유폴더 예외 관리 추가 팝업');
-      clickVisibleModalClose();
+      addItemAndSavePolicy({
+        addBtnSelector: `#tdriveExceptions > .ant-pro-table > .ant-pro-card > .ant-pro-card-body > ${TOOLBAR_ADD_BTN}`,
+        desc: '정책 > 매체제어 > 공유폴더 예외 관리 > 공유폴더 예외 관리 추가 팝업',
+        fill: (name) => {
+          cy.get('#tdrive_path').clear().type(randomIp());
+          cy.get('#description').clear().type(name);
+        },
+      });
     });
 
-    it('18-7) 드라이브 예외 관리 페이지 및 추가 팝업 확인', () => {
+    it('19-7) 드라이브 예외 관리 페이지 및 드라이브 항목 추가 후 저장 동작 확인', () => {
       clickTreeAndCheck(':nth-child(10) > .ant-tree-node-content-wrapper > .ant-tree-title', '정책 > 매체제어 > 드라이브 예외 관리');
-
-      cy.get('#vdiskExceptions > .ant-pro-table > .ant-pro-card > .ant-pro-card-body > .ant-pro-table-list-toolbar > .ant-pro-table-list-toolbar-container > .ant-pro-table-list-toolbar-right > [style="display: flex; align-items: center; gap: 8px;"] > div > .ant-btn-default').click();
-      cy.wait(1000);
-      cy.languagePack('정책 > 매체제어 > 드라이브 예외 관리 > 드라이브 예외 관리 추가 팝업');
-      clickVisibleModalClose();
+      addItemAndSavePolicy({
+        addBtnSelector: `#vdiskExceptions > .ant-pro-table > .ant-pro-card > .ant-pro-card-body > ${TOOLBAR_ADD_BTN}`,
+        desc: '정책 > 매체제어 > 드라이브 예외 관리 > 드라이브 예외 관리 추가 팝업',
+        fill: (name) => {
+          selectUnusedDrive();
+          cy.get('#description').clear().type(name);
+        },
+      });
     });
 
-    it('18-8) 매체 권한 페이지 확인', () => {
+    it('19-8) 매체 권한 페이지 확인', () => {
       clickTreeAndCheck(':nth-child(3) > .ant-tree-node-content-wrapper > .ant-tree-title', '정책 > 매체제어 > 매체 권한', 1500);
     });
   });
 
-  describe('19) 정책 > 보안 USB', () => {
+  describe('20) 정책 > 보안 USB', () => {
     beforeEach(() => {
       cy.viewport(1440, 900);
+      //cy.loginTTS('admin01', '!Incasys0');
       goPolicyPage();
       openTab(tabSelectors.securityUsb);
     });
 
-    it('19-1) 일반 설정 페이지 확인', () => {
+    it('20-1) 일반 설정 페이지 확인', () => {
       cy.languagePack('정책 > 보안 USB > 일반 설정');
     });
 
-    it('19-2) 장치 설정 페이지 확인', () => {
+    it('20-2) 장치 설정 페이지 확인', () => {
       clickTreeAndCheck(':nth-child(4) > .ant-tree-node-content-wrapper > .ant-tree-title', '정책 > 보안 USB > 장치 설정');
     });
 
-    it('19-3) 반출 설정 페이지 및 반입 기준 IP Address/반입 기준 PING 확인', () => {
+    it('20-3) 반출입 설정 페이지 및 반입 기준 IP Address/반입 기준 PING 항목 저장 동작 확인', () => {
       clickTreeAndCheck(':nth-child(5) > .ant-tree-node-content-wrapper > .ant-tree-title', '정책 > 보안 USB > 반출 설정');
 
-      cy.get(':nth-child(2) > .take_out_body_area > .ant-btn').click();
-      cy.wait(1000);
-      cy.languagePack('정책 > 보안 USB > 반출 설정 > 반입 기준 IP Address 팝업');
-      closeVisibleModal();
+      // 반입 기준 팝업: 트리거 클릭 → IP 입력 → 확인 → 적용 → 성공 (두 케이스 공통)
+      const fillImportRuleAndSave = (triggerSelector, desc, { withSecondIp = false } = {}) => {
+        cy.get(triggerSelector).click();
+        cy.wait(1000);
+        cy.languagePack(desc);
+        cy.get('#ip').clear().type(randomIp());
+        if (withSecondIp) cy.get('#ip2').clear().type(randomIp());
+        cy.get('[style="padding-left: 4px; padding-right: 4px;"] > .ant-btn-primary').click();
+        cy.get('.ant-form-item-control-input-content > .ant-btn').click();
+        savePolicyAndExpectSuccess();
+      };
 
-      cy.get(':nth-child(3) > .take_out_body_area > .ant-btn').click();
+      fillImportRuleAndSave(':nth-child(2) > .take_out_body_area > .ant-btn', '정책 > 보안 USB > 반출 설정 > 반입 기준 IP Address 팝업', { withSecondIp: true });
+      fillImportRuleAndSave(':nth-child(3) > .take_out_body_area > .ant-btn', '정책 > 보안 USB > 반출 설정 > 반입 기준 PING');
+    });
+
+    it('20-4) 반출파일 저장 설정 페이지 및 확장자명 검색 확인', () => {
+      clickTreeAndCheck(':nth-child(6) > .ant-tree-node-content-wrapper > .ant-tree-title', '정책 > 보안 USB > 반출입 설정');
+
+      cy.searchAndAssertContainsInTableColumn({
+        headerRegex: /(확장자\s*명|Extension\s*name|拡張子名|扩展名)/i,
+        label: '확장자 명',
+        dropdownSelector: '.ant-pro-core-field-label',
+        inputSelector: '#fileExtension',
+        submitSelector: '.ant-pro-core-dropdown-footer > .ant-btn-primary > span',
+      });
+
+      cy.get('.no-height > .ant-card-body > .ant-pro-table > :nth-child(1) > .ant-pro-card-body > .ant-pro-table-list-toolbar > .ant-pro-table-list-toolbar-container > .ant-pro-table-list-toolbar-right > [style="display: flex; align-items: center; gap: 8px;"] > div > .ant-btn-default').click();
       cy.wait(1000);
-      cy.languagePack('정책 > 보안 USB > 반출 설정 > 반입 기준 PING');
-      closeVisibleModal();
+      cy.languagePack('정책 > 보안 USB > 반출파일 저장 설정 > 추가');
+      cy.get('.ant-form-item-control-input-content > .ant-input-affix-wrapper > #fileExtension').clear().type(`TestAuto${Cypress._.random(1000, 9999)}`); // 확장자명은 공백 없는 형식
+      cy.get('.ant-modal-footer > div > .ant-btn').click();
+      savePolicyAndExpectSuccess();
+    });
+
+    it('20-5) 반출파일 조건 설정 페이지 및 민감정보 검출 대상 커스텀 설정 항목 저장 동작 확인', () => {
+      clickTreeAndCheck(':nth-child(7) > .ant-tree-node-content-wrapper > .ant-tree-title', '정책 > 보안 USB > 반출파일 조건 설정');
+      addItemAndSavePolicy({
+        addBtnSelector: `:nth-child(3) > :nth-child(2) > .ant-card-body > .ant-pro-table > .ant-pro-card > .ant-pro-card-body > ${TOOLBAR_ADD_BTN}`,
+        desc: '정책 > 보안 USB > 반출파일 조건 설정 > 민감정보 검출 대상 커스텀 설정 팝업',
+        fill: (name) => {
+          cy.get('#title').clear().type(name);
+          cy.get('#targetValue').clear().type(name);
+        },
+      });
     });
   });
 
-  describe('20) 정책 > 자체보호', () => {
+  describe('21) 정책 > 자체보호', () => {
     beforeEach(() => {
       cy.viewport(1440, 900);
+      //cy.loginTTS('admin01', '!Incasys0');
       goPolicyPage();
       openTab(tabSelectors.selfProtect);
     });
 
-    it('20-1) 일반 설정 페이지 확인', () => {
+    it('21-1) 일반 설정 페이지 확인', () => {
       cy.languagePack('정책 > 자체보호 > 일반 설정');
     });
 
-    it('20-2) 파일 보호 페이지 및 추가 팝업 확인', () => {
+    it('21-2) 파일 보호 페이지 및 추가 팝업 확인', () => {
       clickTreeAndCheck(':nth-child(4) > .ant-tree-node-content-wrapper > .ant-tree-title', '정책 > 자체보호 > 파일 보호');
-
-      cy.get('#fileProtects > .ant-pro-table > .ant-pro-card > .ant-pro-card-body > .ant-pro-table-list-toolbar > .ant-pro-table-list-toolbar-container > .ant-pro-table-list-toolbar-right > [style="display: flex; align-items: center; gap: 8px;"] > div > .ant-btn-default').click();
-      cy.wait(1000);
-      cy.languagePack('정책 > 자체보호 > 파일 보호 > 파일 보호 추가 팝업');
-      closeVisibleModal();
+      addItemAndSavePolicy({
+        addBtnSelector: `#fileProtects > .ant-pro-table > .ant-pro-card > .ant-pro-card-body > ${TOOLBAR_ADD_BTN}`,
+        desc: '정책 > 자체보호 > 파일 보호 > 파일 보호 추가 팝업',
+        fill: (name) => {
+          cy.get('#txshield_protect_path').clear().type(name);
+          cy.get('#txshield_protect_desc').clear().type(name);
+        },
+      });
     });
 
-    it('20-3) 레지스트리 보호 페이지 및 추가 팝업 확인', () => {
+    it('21-3) 레지스트리 보호 페이지 및 추가 팝업 확인', () => {
       clickTreeAndCheck(':nth-child(5) > .ant-tree-node-content-wrapper > .ant-tree-title', '정책 > 자체보호 > 레지스트리 보호');
-
-      cy.get('#registryProtects > .ant-pro-table > .ant-pro-card > .ant-pro-card-body > .ant-pro-table-list-toolbar > .ant-pro-table-list-toolbar-container > .ant-pro-table-list-toolbar-right > [style="display: flex; align-items: center; gap: 8px;"] > div > .ant-btn-default').click();
-      cy.wait(1000);
-      cy.languagePack('정책 > 자체보호 > 레지스트리 보호 > 레지스토리 보호 추가 팝업');
-      closeVisibleModal();
+      addItemAndSavePolicy({
+        addBtnSelector: `#registryProtects > .ant-pro-table > .ant-pro-card > .ant-pro-card-body > ${TOOLBAR_ADD_BTN}`,
+        desc: '정책 > 자체보호 > 레지스트리 보호 > 레지스토리 보호 추가 팝업',
+        fill: (name) => {
+          cy.get('#txshield_protect_path').clear().type(name);
+          cy.get('#txshield_protect_desc').clear().type(name);
+        },
+      });
     });
 
-    it('20-4) 프로세스 보호 페이지 및 추가 팝업 확인', () => {
+    it('21-4) 프로세스 보호 페이지 및 추가 팝업 확인', () => {
       clickTreeAndCheck(':nth-child(6) > .ant-tree-node-content-wrapper > .ant-tree-title', '정책 > 자체보호 > 프로세스 보호');
-
-      cy.get('#processProtects > .ant-pro-table > .ant-pro-card > .ant-pro-card-body > .ant-pro-table-list-toolbar > .ant-pro-table-list-toolbar-container > .ant-pro-table-list-toolbar-right > [style="display: flex; align-items: center; gap: 8px;"] > div > .ant-btn-default').click();
-      cy.languagePack('정책 > 자체보호 > 프로세스 보호 > 프로세스 보호 추가 팝업');
-      closeVisibleModal();
+      addItemAndSavePolicy({
+        addBtnSelector: `#processProtects > .ant-pro-table > .ant-pro-card > .ant-pro-card-body > ${TOOLBAR_ADD_BTN}`,
+        desc: '정책 > 자체보호 > 프로세스 보호 > 프로세스 보호 추가 팝업',
+        fill: (name) => {
+          cy.get('#txshield_protect_path').clear().type(name);
+          cy.get('#txshield_protect_desc').clear().type(name);
+        },
+      });
     });
 
-    it('20-5) 프로세스 접근 허용 페이지 및 추가 팝업 확인', () => {
+    it('21-5) 프로세스 접근 허용 페이지 및 추가 팝업 확인', () => {
       clickTreeAndCheck(':nth-child(7) > .ant-tree-node-content-wrapper > .ant-tree-title', '정책 > 자체보호 > 프로세스 접근 허용');
-
-      cy.get('#processAllowAccesses > .ant-pro-table > .ant-pro-card > .ant-pro-card-body > .ant-pro-table-list-toolbar > .ant-pro-table-list-toolbar-container > .ant-pro-table-list-toolbar-right > [style="display: flex; align-items: center; gap: 8px;"] > div > .ant-btn-default').click();
-      cy.wait(1000);
-      cy.languagePack('정책 > 자체보호 > 프로세스 접근 허용 > 프로세스 접근 허용 추가 팝업');
-      closeVisibleModal();
+      addItemAndSavePolicy({
+        addBtnSelector: `#processAllowAccesses > .ant-pro-table > .ant-pro-card > .ant-pro-card-body > ${TOOLBAR_ADD_BTN}`,
+        desc: '정책 > 자체보호 > 프로세스 접근 허용 > 프로세스 접근 허용 추가 팝업',
+        fill: (name) => {
+          cy.get('#txshield_allow_path').clear().type(name);
+          cy.get('#txshield_allow_desc').clear().type(name);
+        },
+      });
     });
   });
+  if (isTTS) {
+  describe('22) 정책 > 자산관리', () => {
+    beforeEach(() => {
+      cy.viewport(1440, 900);
+      cy.loginTTS('admin01', '!Incasys0');
+      goPolicyPage();
+      openTab(tabSelectors.assetManage);
+    });
 
-  describe('21) 로그', () => {
+    it('22-1) 일반 설정 페이지 확인', () => {
+      cy.languagePack('정책 > 자산관리 > 일반 설정');
+
+      // 반입 기준 팝업: 트리거 클릭 → IP 입력 → 확인 → 적용 → 성공 (두 케이스 공통)
+      const fillImportRuleAndSave = (triggerSelector, desc, { withSecondIp = false } = {}) => {
+        cy.get(triggerSelector).click();
+        cy.wait(1000);
+        cy.languagePack(desc);
+        cy.get('#ip').clear().type(randomIp());
+        if (withSecondIp) cy.get('#ip2').clear().type(randomIp());
+        cy.get('[style="padding-left: 4px; padding-right: 4px;"] > .ant-btn-primary').click();
+        cy.get('.ant-form-item-control-input-content > .ant-btn').click();
+        savePolicyAndExpectSuccess();
+      };
+
+      fillImportRuleAndSave(':nth-child(2) > .take_out_body_area > .ant-btn', '정책 > 자산관리 > 사외 정책 관리 > 반입 기준 IP Address 팝업', { withSecondIp: true });
+      fillImportRuleAndSave(':nth-child(3) > .take_out_body_area > .ant-btn', '정책 > 자산관리 > 사외 정책 관리 > 반입 기준 PING');
+    });
+
+    it('22-2) 사외 정책 관리 페이지 확인', () => {
+      expandTreeNodes(3);
+      clickTreeAndCheck(':nth-child(5) > .ant-tree-node-content-wrapper > .ant-tree-title', '정책 > 자산관리 > 사외 정책 관리');
+    });
+
+    it('22-3) 프로그램 실행 제어 페이지 및 확장자명 검색 확인/추가 및 저장 동작 확인', () => {
+      expandTreeNodes(3);
+      clickTreeAndCheck(':nth-child(6) > .ant-tree-node-content-wrapper > .ant-tree-title', '정책 > 보안 USB > 반출입 설정');
+
+      cy.searchAndAssertContainsInTableColumn({
+        headerRegex: /(프로그램\s*명|Program\s*name|プログラム名|程序名称)/i,
+        label: '프로그 명',
+        dropdownSelector: '.ant-pro-core-field-dropdown-label > .ant-pro-core-field-label',
+        inputSelector: '#program_name',
+        submitSelector: '.ant-pro-core-dropdown-footer > .ant-btn-primary > span',
+      });
+
+      cy.get('div > .ant-btn-default').click();
+      cy.wait(1000);
+      cy.languagePack('정책 > 자산관리 > 프로그램 실행 제어 > 추가');
+      cy.get('.ant-form-item-control-input-content > .ant-input-affix-wrapper > #program_name').clear().type(`TestAuto_${Cypress._.random(1000, 9999)}`); // 확장자명은 공백 없는 형식
+      cy.get('#process_name').clear().type(`TestAuto_${Cypress._.random(1000, 9999)}`);
+      selectDropdownOption('.ant-select-selector > .ant-select-selection-search > #category_id');
+      cy.get('.ant-modal-footer > div > .ant-btn').click();
+      savePolicyAndExpectSuccess();
+    });
+  });
+  }
+
+  describe('23) 로그', () => {
     const tabSelectors = {
       agent: '[style="opacity: 1; order: 0;"] > .ant-menu-title-content > a',
       endpoint: '[style="opacity: 1; order: 1;"] > .ant-menu-title-content > a',
       firewall: '[style="opacity: 1; order: 2;"] > .ant-menu-title-content > a',
       media: '[style="opacity: 1; order: 3;"] > .ant-menu-title-content > a',
       securityUsb: '[style="opacity: 1; order: 4;"] > .ant-menu-title-content > a',
-      selfProtect: '[style="opacity: 1; order: 5;"] > .ant-menu-title-content > a',
-      server: '[style="opacity: 1; order: 6;"] > .ant-menu-title-content > a',
+      assetManage: '[style="opacity: 1; order: 5;"] > .ant-menu-title-content > a', // TTS 전용
+      selfProtect: `[style="opacity: 1; order: ${isTTS ? 6 : 5};"] > .ant-menu-title-content > a`,
+      server: `[style="opacity: 1; order: ${isTTS ? 7 : 6};"] > .ant-menu-title-content > a`,
     };
 
     beforeEach(() => {
-      // cy.loginTTSC("pshyun43@inca.co.kr", "!Incasys1");
+      // cy.loginTTS("pshyun43@inca.co.kr", "!Incasys1");
       cy.viewport(1440, 900);
       cy.wait(1000);
       cy.chooseVisit('/log/agent');
@@ -1799,19 +2210,19 @@ describe('TTSC E2E 자동화 테스트', () => {
       cy.languagePack(desc);
     };
 
-    it('21-1) 2depth 메뉴 반복 클릭', () => {
+    it('23-1) 2depth 메뉴 반복 클릭', () => {
       const tabs = [
         tabSelectors.agent,
         tabSelectors.endpoint,
         tabSelectors.firewall,
         tabSelectors.media,
         tabSelectors.securityUsb,
+        ...(isTTS ? [tabSelectors.assetManage] : []),
         tabSelectors.selfProtect,
         tabSelectors.server,
       ];
 
       const repeatCount = 2;
-
       for (let i = 0; i < repeatCount; i++) {
         cy.log(`===== 반복 시작: ${i + 1}회차 =====`);
         tabs.forEach((selector) => {
@@ -1821,291 +2232,380 @@ describe('TTSC E2E 자동화 테스트', () => {
       }
     });
 
-    describe('22) 로그', () => {
-      it('22-1) 로그 > 에이전트 전체 확인', () => {
-        openTab(tabSelectors.agent);
-
-        clickNodeAndCheck('integrityLog', '로그 > 에이전트 > 무결성 검증'); // 무결성 검증
-        clickNodeAndCheck('selfTestLog', '로그 > 에이전트 > 자체 검증'); // 자체 검증
-        clickNodeAndCheck('logCollection', '로그 > 에이전트 > 로그 수집'); // 로그 수집
-        clickNodeAndCheck('event', '로그 > 에이전트 > 이벤트'); // 이벤트
-      });
-
-      it('22-2) 로그 > 엔드포인트 전체 확인', () => {
-        openTab(tabSelectors.endpoint);
-
-        clickNodeAndCheck('aptLog', '로그 > 엔드포인트 > 행위 기반'); // 행위 기반
-        clickNodeAndCheck('mbrLog', '로그 > 엔드포인트 > MBR 보호'); // MBR 보호
-        clickNodeAndCheck('ransomLog', '로그 > 엔드포인트 > 랜섬 웨어'); // 랜섬 웨어
-        clickNodeAndCheck('medicLog', '로그 > 엔드포인트 > 악성 코드'); // 악성코드
-      });
-
-      it('22-3) 로그 > 방화벽 전체 확인', () => {
-        openTab(tabSelectors.firewall);
-
-        clickNodeAndCheck('intrusionBlockLog', '로그 > 방화벽 > 침입 차단'); // 침입 차단
-        clickNodeAndCheck('intrusionPreventionLog', '로그 > 방화벽 > 침입 방지'); // 침입 방지
-        clickNodeAndCheck('sharedFolderBlock', '로그 > 방화벽 > 공유폴더 차단'); // 공유폴더 차단
-        clickNodeAndCheck('siteBlock', '로그 > 방화벽 > 사이트 차단'); // 사이트 차단
-        clickNodeAndCheck('programAuth', '로그 > 방화벽 > 프로그램 인증');
-      });
-
-      it('22-4) 로그 > 매체제어 전체 확인', () => {
-        openTab(tabSelectors.media);
-
-        clickNodeAndCheck('MediaLog', '로그 > 매체제어 > 매체 사용');
-        clickNodeAndCheck('GeneralUSbUSeRegister', '로그 > 매체제어 > 일반 USB 사용');
-        clickNodeAndCheck('HIDKeyboardLog', '로그 > 매체제어 > HID 장치 관리');
-        clickNodeAndCheck('MediaEvent', '로그 > 매체제어 > 이벤트');
-      });
-
-      it('22-5) 로그 > 보안USB 전체 확인', () => {
-        openTab(tabSelectors.securityUsb);
-
-        clickNodeAndCheck('integrity', '로그 > 보안USB > 무결성 검증');
-        clickNodeAndCheck('selfTest', '로그 > 보안USB > 자체 검증');
-        clickNodeAndCheck('carryOut', '로그 > 보안USB > 보안 USB 반출');
-        clickNodeAndCheck('carryIn', '로그 > 보안USB > 보안 USB 반입');
-        clickNodeAndCheck('history', '로그 > 보안USB > 사용 이력');
-        clickNodeAndCheck('policyUsbEvent', '로그 > 보안USB > 이벤트');
-      });
-
-      it('22-6) 로그 > 자체보호 페이지 언어팩 확인', () => {
-        openTab(tabSelectors.selfProtect);
-        cy.languagePack('로그 > 자체보호');
-      });
-
-      it('22-7) 로그 > 서버 페이지 언어팩 확인', () => {
-        openTab(tabSelectors.server);
-        cy.languagePack('로그 > 서버');
-      });
+    it('23-1) 로그 > 에이전트 전체 확인', () => {
+      openTab(tabSelectors.agent);
+      clickNodeAndCheck('integrityLog', '로그 > 에이전트 > 무결성 검증');
+      clickNodeAndCheck('selfTestLog', '로그 > 에이전트 > 자체 검증');
+      clickNodeAndCheck('logCollection', '로그 > 에이전트 > 로그 수집');
+      clickNodeAndCheck('event', '로그 > 에이전트 > 이벤트');
     });
 
-    describe('23) 설정', () => {
-      const tabSelectors = {
-        systemAdmin: '[style="opacity: 1; order: 0;"] > .ant-menu-title-content > a',
-        notificationLog: '[style="opacity: 1; order: 1;"] > .ant-menu-title-content > a',
-        systemInfo: '[style="opacity: 1; order: 2;"] > .ant-menu-title-content > a',
-      };
+    it('23-2) 로그 > 엔드포인트 전체 확인', () => {
+      openTab(tabSelectors.endpoint);
+      clickNodeAndCheck('aptLog', '로그 > 엔드포인트 > 행위 기반');
+      clickNodeAndCheck('mbrLog', '로그 > 엔드포인트 > MBR 보호');
+      clickNodeAndCheck('ransomLog', '로그 > 엔드포인트 > 랜섬 웨어');
+      clickNodeAndCheck('medicLog', '로그 > 엔드포인트 > 악성 코드');
+    });
 
-      beforeEach(() => {
-        // cy.loginTTSC("pshyun43@inca.co.kr", "!Incasys1");
-        // cy.loginTTSC_STG("pshyun43@inca.co.kr", "!Incasys0")
-        cy.viewport(1440, 900);
+    it('23-3) 로그 > 방화벽 전체 확인', () => {
+      openTab(tabSelectors.firewall);
+      clickNodeAndCheck('intrusionBlockLog', '로그 > 방화벽 > 침입 차단');
+      clickNodeAndCheck('intrusionPreventionLog', '로그 > 방화벽 > 침입 방지');
+      clickNodeAndCheck('sharedFolderBlock', '로그 > 방화벽 > 공유폴더 차단');
+      clickNodeAndCheck('siteBlock', '로그 > 방화벽 > 사이트 차단');
+      clickNodeAndCheck('stealthBlock', '로그 > 방화벽 > 스텔스 차단'); // TTS용
+      clickNodeAndCheck('abnormalPacketBlock', '로그 > 방화벽 > 이상 패킷 차단'); // TTS용
+      clickNodeAndCheck('programAuth', '로그 > 방화벽 > 프로그램 인증');
+    });
+
+    it('23-4) 로그 > 매체제어 전체 확인', () => {
+      openTab(tabSelectors.media);
+      clickNodeAndCheck('MediaLog', '로그 > 매체제어 > 매체 사용');
+      clickNodeAndCheck('GeneralUSbUSeRegister', '로그 > 매체제어 > 일반 USB 사용');
+      clickNodeAndCheck('StorageDevice', '로그 > 매체제어 > 일반 USB 사용'); // TTS용
+      clickNodeAndCheck('HIDKeyboardLog', '로그 > 매체제어 > HID 장치 관리');
+      clickNodeAndCheck('MediaEvent', '로그 > 매체제어 > 이벤트');
+    });
+
+    it('23-5) 로그 > 보안USB 전체 확인', () => {
+      openTab(tabSelectors.securityUsb);
+      clickNodeAndCheck('integrity', '로그 > 보안USB > 무결성 검증');
+      clickNodeAndCheck('selfTest', '로그 > 보안USB > 자체 검증');
+      clickNodeAndCheck('carryOut', '로그 > 보안USB > 보안 USB 반출');
+      clickNodeAndCheck('carryIn', '로그 > 보안USB > 보안 USB 반입');
+      clickNodeAndCheck('malware', '로그 > 보안USB > 악성코드 검사');
+      clickNodeAndCheck('resetPassword', '로그 > 보안USB > 보안 USB 비밀번호 재설정');
+      clickNodeAndCheck('history', '로그 > 보안USB > 사용 이력');
+      //clickNodeAndCheck('originalFileStorage', '로그 > 보안USB > 원본파일 저장소'); // TTS용
+      clickNodeAndCheck('policyUsbEvent', '로그 > 보안USB > 이벤트');
+    });
+
+    itTTS('23-6) 로그 > 자산관리 전체 확인', () => { // TTS 전용
+      openTab(tabSelectors.assetManage);
+      cy.contains('[role="tab"]', /시스템 반출|System Takeout|システム持ち出し|系统导出/).click();
+      cy.languagePack('로그 > 자산관리 > 시스템 반출');
+      cy.wait(2000);
+      cy.contains('[role="tab"]', /시스템 반입|System Import|システム持ち込み|系统导入/).click();
+      cy.languagePack('로그 > 자산관리 > 시스템 반입');
+      cy.wait(2000);
+      cy.contains('[role="tab"]', /무단 반출|Unauthorized Export|無断持ち出し|非法导出/).click();
+      cy.languagePack('로그 > 자산관리 > 무단 반출');
+      cy.wait(2000);
+      cy.contains('[role="tab"]', /프로그램 실행 차단|Program Execution Block|プログラム実行ブロック|程序执行拦截/).click();
+      cy.languagePack('로그 > 자산관리 > 프로그램 실행 차단');
+      cy.wait(2000);
+    });
+
+    it('23-7) 로그 > 자체보호 페이지 언어팩 확인', () => {
+      openTab(tabSelectors.selfProtect);
+      cy.languagePack('로그 > 자체보호');
+    });
+
+    it('23-8) 로그 > 서버 페이지 언어팩 확인', () => {
+      openTab(tabSelectors.server);
+      cy.languagePack('로그 > 서버');
+    });
+  });
+
+  describe('24) 설정', () => {
+    const tabSelectors = {
+      systemAdmin: '[style="opacity: 1; order: 0;"] > .ant-menu-title-content > a',
+      notificationLog: '[style="opacity: 1; order: 1;"] > .ant-menu-title-content > a',
+      versionManage: '[style="opacity: 1; order: 2;"] > .ant-menu-title-content > a', // TTS 전용
+      backupRestore: '[style="opacity: 1; order: 3;"] > .ant-menu-title-content > a', // TTS 전용
+      systemInfo: `[style="opacity: 1; order: ${isTTS ? 4 : 2};"] > .ant-menu-title-content > a`,
+      systemSettings: '[style="opacity: 1; order: 5;"] > .ant-menu-title-content > a', // TTS 전용
+    };
+
+    beforeEach(() => {
+      // cy.loginTTS("pshyun43@inca.co.kr", "!Incasys1");
+      cy.viewport(1440, 900);
+      cy.wait(1000);
+      cy.chooseVisit('/settings/system/systemAdmin');
+      cy.wait(1000);
+    });
+
+    const openTab = (selector) => {
+      cy.get(selector).click();
+      cy.wait(1000);
+    };
+
+    const clickNodeAndCheck = (nodeKey, desc) => {
+      cy.get(`[data-node-key="${nodeKey}"]`).click();
+      cy.wait(1000);
+      cy.languagePack(desc);
+    };
+
+    const closeVisibleModal = () => {
+      cy.get('.ant-modal-wrap:visible')
+        .find('.ant-modal-close-x')
+        .first()
+        .click({ force: true });
+    };
+
+    const openAccountManagePopup = () => {
+      openTab(tabSelectors.systemAdmin);
+      clickNodeAndCheck('accountManage', '설정 > 시스템 관리자 > 계정 관리');
+
+      cy.get('[style="display: flex; align-items: center; gap: 8px;"] > .ant-btn-default').click();
+      cy.wait(1000);
+      cy.get('#user_id').type(isTTS ? 'qkrtkdgus' : 'qkrtkdgus@inca.co.kr');
+      cy.get('.ant-descriptions-item-content > :nth-child(1) > .ant-btn').click();
+    };
+
+    it('24-1) 설정 > 2depth 메뉴 반복 클릭', () => {
+      const tabs = [
+        tabSelectors.systemAdmin,
+        tabSelectors.notificationLog,
+        ...(isTTS ? [tabSelectors.versionManage, tabSelectors.backupRestore] : []),
+        tabSelectors.systemInfo,
+        ...(isTTS ? [tabSelectors.systemSettings] : []),
+      ];
+      const repeatCount = 2;
+      for (let i = 0; i < repeatCount; i++) {
+        cy.log(`===== 반복 시작: ${i + 1}회차 =====`);
+        tabs.forEach((selector) => {
+          cy.get(selector).click();
+          cy.wait(1000);
+        });
+      }
+    });
+
+    it('24-2) 설정 > 시스템 관리자 > 조직 구성 페이지 확인 및 모니터링 관리자 설정/보조관리자 설정/미리보기/추가 팝업 확인', () => {
+      openTab(tabSelectors.systemAdmin);
+      clickNodeAndCheck('systemInsaDB', '설정 > 시스템 관리자 > 조직 구성');
+
+      cy.get('[style="display: flex; gap: 16px;"] > :nth-child(1)').click();
+      cy.wait(1000);
+      cy.languagePack('설정 > 시스템 관리자 > 조직 구성 > 모니터링 관리자 설정 팝업');
+      closeVisibleModal();
+
+      cy.get('[style="display: flex; gap: 16px;"] > :nth-child(2)').click();
+      cy.wait(1000);
+      cy.languagePack('설정 > 시스템 관리자 > 조직 구성 > 보조관리자 설정 팝업');
+      closeVisibleModal();
+
+      if (isTTS) {
+        cy.get('.system_insa_table_btn_area___nydUe > :nth-child(2)').click(); // 즉시연동
         cy.wait(1000);
-        cy.chooseVisit('/settings/system/systemAdmin');
-        cy.wait(1000);
-      });
+        cy.languagePack('설정 > 시스템 관리자 > 조직 구성 > 즉시연동 팝업');
+        cy.get('.ant-modal-confirm-btns > .ant-btn-default').click();
 
-      const openTab = (selector) => {
-        cy.get(selector).click();
-        cy.wait(1000);
-      };
-
-      const clickNodeAndCheck = (nodeKey, desc) => {
-        cy.get(`[data-node-key="${nodeKey}"]`).click();
-        cy.wait(1000);
-        cy.languagePack(desc);
-      };
-
-      const closeVisibleModal = () => {
-        cy.get('.ant-modal-wrap:visible')
-          .find('.ant-modal-close-x')
-          .first()
-          .click({ force: true });
-      };
-
-      const openAccountManagePopup = () => {
-        openTab(tabSelectors.systemAdmin);
-        clickNodeAndCheck('accountManage', '설정 > 시스템 관리자 > 계정 관리');
-
-        cy.get('[style="display: flex; align-items: center; gap: 8px;"] > .ant-btn-default').click();
-        cy.wait(1000);
-        cy.get('#user_id').type('qkrtkdgus@inca.co.kr');
-        cy.get('.ant-descriptions-item-content > :nth-child(1) > .ant-btn').click();
-      };
-
-      it('23-1) 설정 > 2depth 메뉴 반복 클릭', () => {
-        const tabs = [
-          tabSelectors.systemAdmin,
-          tabSelectors.notificationLog,
-          tabSelectors.systemInfo,
-        ];
-
-        const repeatCount = 2;
-
-        for (let i = 0; i < repeatCount; i++) {
-          cy.log(`===== 반복 시작: ${i + 1}회차 =====`);
-          tabs.forEach((selector) => {
-            cy.get(selector).click();
-            cy.wait(1000);
-          });
-        }
-      });
-
-      it('23-2) 설정 > 시스템 관리자 > 조직 구성 페이지 확인 및 모니터링 관리자 설정/보조관리자 설정/미리보기/추가 팝업 확인', () => {
-        openTab(tabSelectors.systemAdmin);
-        clickNodeAndCheck('systemInsaDB', '설정 > 시스템 관리자 > 조직 구성');
-
-        cy.get('[style="display: flex; gap: 16px;"] > :nth-child(1)').click()
-        cy.wait(1000);
-        cy.languagePack('설정 > 시스템 관리자 > 조직 구성 > 모니터링 관리자 설정 팝업');
+        cy.get('.system_insa_table_btn_area___nydUe > :nth-child(3)').click(); // 미리보기
+        cy.wait(40000);
+        cy.languagePack('설정 > 시스템 관리자 > 조직 구성 > 미리보기 팝업');
         closeVisibleModal();
 
-        cy.get('[style="display: flex; gap: 16px;"] > :nth-child(2)').click()
+        cy.get('.system_insa_table_btn_area___nydUe > :nth-child(4)').click(); // 인사DB 추가
         cy.wait(1000);
-        cy.languagePack('설정 > 시스템 관리자 > 조직 구성 > 보조관리자 설정 팝업');
+        cy.languagePack('설정 > 시스템 관리자 > 조직 구성 > 인사DB 추가 팝업');
         closeVisibleModal();
-
-        cy.get('.system_insa_table_btn_area___nydUe > .ant-btn-default').click();
+      } else {
+        cy.get('.system_insa_table_btn_area___nydUe > .ant-btn-default').click(); // 미리보기
         cy.wait(1000);
         cy.languagePack('설정 > 시스템 관리자 > 조직 구성 > 미리보기 팝업');
         closeVisibleModal();
 
-        cy.get('.system_insa_table_btn_area___nydUe > :nth-child(2)').click();
+        cy.get('.system_insa_table_btn_area___nydUe > :nth-child(2)').click(); // 인사DB 추가
         cy.wait(1000);
         cy.languagePack('설정 > 시스템 관리자 > 조직 구성 > 인사DB 추가 팝업');
         closeVisibleModal();
-      });
+      }
+    });
 
-      it('23-3) 설정 > 시스템 관리자 > 에이전트 관리 페이지 확인', () => {
-        openTab(tabSelectors.systemAdmin);
-        clickNodeAndCheck('agentManage', '설정 > 시스템 관리자 > 에이전트 관리');
-      });
+    it('24-3) 설정 > 시스템 관리자 > 에이전트 관리 페이지 확인', () => {
+      openTab(tabSelectors.systemAdmin);
+      clickNodeAndCheck('agentManage', '설정 > 시스템 관리자 > 에이전트 관리');
+    });
 
-      it('23-4) 설정 > 시스템 관리자 > 공지사항 페이지 및 추가 팝업 확인', () => {
-        openTab(tabSelectors.systemAdmin);
-        clickNodeAndCheck('systemNotice', '설정 > 시스템 관리자 > 공지사항');
+    it('24-4) 설정 > 시스템 관리자 > 공지사항 페이지 및 추가 팝업 확인', () => {
+      openTab(tabSelectors.systemAdmin);
+      clickNodeAndCheck('systemNotice', '설정 > 시스템 관리자 > 공지사항');
 
-        cy.get('.notic_add_btn___cRyem').click();
-        cy.wait(1000);
-        cy.languagePack('설정 > 시스템 관리자 > 공지사항 > 공지사항 추가 팝업');
-        closeVisibleModal();
-      });
+      cy.get('.notic_add_btn___cRyem').click();
+      cy.wait(1000);
+      cy.languagePack('설정 > 시스템 관리자 > 공지사항 > 공지사항 추가 팝업');
+      closeVisibleModal();
+    });
 
-      it('23-5) 설정 > 시스템 관리자 > 계정 관리 페이지 및 보조관리자 추가 팝업/미중복 사용자 확인', () => {
-        openTab(tabSelectors.systemAdmin);
-        clickNodeAndCheck('accountManage', '설정 > 시스템 관리자 > 계정 관리');
+    it('24-5) 설정 > 시스템 관리자 > 계정 관리 페이지 및 사용자명 검색 확인', () => {
+      openTab(tabSelectors.systemAdmin);
+      clickNodeAndCheck('accountManage', '설정 > 시스템 관리자 > 계정 관리');
 
-        openAccountManagePopup();
-        cy.get('.ant-message-custom-content > :nth-child(2)', { timeout: 10000 })
-          .should('be.visible')
-          .invoke('text')
-          .should('match', /사용가능한 아이디 입니다.|This ID is available|使用可能なIDです。|可使用该ID。/)
-      });
-
-      it('23-6) 설정 > 시스템 관리자 > 계정 관리 > 성명/비밀번호/비밀번호 확인/IP 입력값 유효성 검증', () => {
-        openAccountManagePopup();
-
-        cy.validateInputField({
-          inputSelector: '#username',
-          clickSelector: '.ant-modal-footer > .ant-btn',
-          value: '',
-          expectedMessage: [
-            '사용자명을 입력해주세요',
-            'Please enter a username.',
-            'ユーザー名をご入力ください。',
-            '请输入用户名称。'
-          ],
-        });
-
-        [
-          {
-            value: '',
-            msg: ['비밀번호를 입력해주세요.', 'Please enter your password', 'パスワードをご入力ください。', '请输入密码。']
-          },
-          {
-            value: 'Ab1!abzd',
-            msg: ['비밀번호는 최소 9자 입니다.', 'Password must be at least 9 characters long.', 'パスワードは最小9文字です。', '密码最少为9个字符。']
-          },
-          {
-            value: 'Qa@!sfrdg',
-            msg: ['비밀번호에는 하나이상의 숫자가 포함되어야 합니다.', 'Password must contain at least one number.', 'パスワードには一つ以上の数字を含める必要があります。', '密码中必须包含至少一个数字。']
-          },
-          {
-            value: 'Abzdeqgha1',
-            msg: ['비밀번호에는 특수문자 하나가 포함되어야 합니다.', 'Password must contain at least one special character.', 'パスワードには特殊文字を一つ含める必要があります。', '密码中必须包含一个特殊字符。']
-          },
-          {
-            value: 'abzdeqgkj1!',
-            msg: ['비밀번호에는 하나이상의 영문 대문자가가 포함되어야 합니다.', 'Password must contain at least one uppercase letter.', 'パスワードには一つ以上の英大文字を含める必要があります。', '密码中必须包含至少一个大写字母。']
-          },
-          {
-            value: 'ABZDEMGHA1!',
-            msg: ['비밀번호에는 하나이상의 영문 소문자가 포함되어야 합니다.', 'Password must contain at least one lowercase letter.', 'パスワードには一つ以上の英小文字を含める必要があります。', '密码中必须包含至少一个小写字母。']
-          },
-          {
-            value: 'Abc123!abc',
-            msg: ['연속된 3자리 문자열은 사용할 수 없습니다.', 'Consecutive three-digit strings are not allowed.', '連続した3桁の文字列は使用できません。', '不得使用连续的三个字符。']
-          }
-        ].forEach(({ value, msg }) => {
-          cy.validateInputField({
-            inputSelector: '#password',
-            clickSelector: '.ant-modal-footer > .ant-btn',
-            value,
-            expectedMessage: msg,
-          });
-        });
-
-        [
-          {
-            value: '',
-            msg: ['비밀번호를 입력해주세요.', 'Please enter your password', 'パスワードをご入力ください。', '请输入密码。']
-          },
-          {
-            value: 'Different1!',
-            msg: ['비밀번호가 일치하지 않습니다', 'Passwords do not match.', 'パスワードが一致しません。', '密码不一致。']
-          }
-        ].forEach(({ value, msg }) => {
-          cy.validateInputField({
-            inputSelector: '#confirm',
-            clickSelector: '.ant-modal-footer > .ant-btn',
-            value,
-            expectedMessage: msg,
-          });
-        });
-
-        cy.validateInputField({
-          inputSelector: '#allow_ip1',
-          clickSelector: '.ant-modal-footer > .ant-btn',
-          value: 'a',
-          expectedMessage: [
-            '올바른 IP 형식이 아닙니다.',
-            'IP address is not in the correct format.',
-            '正しいIP形式ではありません。',
-            'IP格式不正确。'
-          ],
-        });
-      });
-
-      it('23-7) 설정 > 시스템 관리자 > 계정 관리 > 팝업 탭 이동', () => {
-        openAccountManagePopup();
-
-        cy.get('.ant-pro-card-tabs > .ant-tabs > .ant-tabs-nav > .ant-tabs-nav-wrap > .ant-tabs-nav-list')
-          .find('.ant-tabs-tab-btn')
-          .eq(1)
-          .click();
-
-        cy.get('.ant-pro-card-tabs > .ant-tabs > .ant-tabs-nav > .ant-tabs-nav-wrap > .ant-tabs-nav-list')
-          .find('.ant-tabs-tab-btn')
-          .eq(2)
-          .click();
-
-        closeVisibleModal();
-      });
-
-      it('23-8) 설정 > 알림/로그 연동 페이지 확인', () => {
-        openTab(tabSelectors.notificationLog);
-        cy.languagePack('설정 > 알림/로그 연동');
-      });
-
-      it('23-9) 설정 > 시스템 정보 페이지 확인', () => {
-        openTab(tabSelectors.systemInfo);
-        cy.languagePack('설정 > 시스템 정보');
+      cy.searchAndAssertContainsInTableColumn({
+        headerRegex: /(사용자명|User\s*Name|ユーザー名|用户名称)/i,
+        label: '사용자명',
+        dropdownSelector:
+          ':nth-child(2) > .ant-form-item > .ant-row > .ant-col > .ant-form-item-control-input > .ant-form-item-control-input-content > .ant-pro-core-field-dropdown-label > .ant-pro-core-field-label',
+        inputSelector: '#search_user_nm',
+        submitSelector: '.ant-pro-core-dropdown-footer > .ant-btn-primary',
       });
     });
 
-    // 언어팩 누락 누적 요약은 commands.js의 전역 after()에서 공통 출력된다.
+    it('24-6) 설정 > 시스템 관리자 > 계정 관리 페이지 및 사용자ID 검색 확인', () => {
+      openTab(tabSelectors.systemAdmin);
+      clickNodeAndCheck('accountManage', '설정 > 시스템 관리자 > 계정 관리');
+
+      cy.searchAndAssertContainsInTableColumn({
+        headerRegex: /(사용자\s*ID|User\s*ID|ユーザーID|用户ID)/i,
+        label: '사용자 ID',
+        dropdownSelector:
+          ':nth-child(3) > .ant-form-item > .ant-row > .ant-col > .ant-form-item-control-input > .ant-form-item-control-input-content > .ant-pro-core-field-dropdown-label > .ant-pro-core-field-label',
+        inputSelector: '#search_user_id',
+        submitSelector: '.ant-pro-core-dropdown-footer > .ant-btn-primary',
+      });
+    });
+
+    it('24-7) 설정 > 시스템 관리자 > 계정 관리 페이지 및 보조관리자 추가 팝업/미중복 사용자 확인', () => {
+      openTab(tabSelectors.systemAdmin);
+      clickNodeAndCheck('accountManage', '설정 > 시스템 관리자 > 계정 관리');
+
+      openAccountManagePopup();
+      cy.get('.ant-message-custom-content > :nth-child(2)', { timeout: 10000 })
+        .should('be.visible')
+        .invoke('text')
+        .should('match', /사용가능한 아이디 입니다.|This ID is available|使用可能なIDです。|可使用该ID。/);
+    });
+
+    it('24-8) 설정 > 시스템 관리자 > 계정 관리 > 성명/비밀번호/비밀번호 확인/IP 입력값 유효성 검증', () => {
+      openAccountManagePopup();
+
+      cy.validateInputField({
+        inputSelector: '#username',
+        clickSelector: '.ant-modal-footer > .ant-btn',
+        value: '',
+        expectedMessage: ['사용자명을 입력해주세요', 'Please enter a username.', 'ユーザー名をご入力ください。', '请输入用户名称。'],
+      });
+
+      [
+        { value: '', msg: ['비밀번호를 입력해주세요.', 'Please enter your password', 'パスワードをご入力ください。', '请输入密码。'] },
+        { value: 'Ab1!abzd', msg: ['비밀번호는 최소 9자 입니다.', 'Password must be at least 9 characters long.', 'パスワードは最小9文字です。', '密码最少为9个字符。'] },
+        { value: 'Qa@!sfrdg', msg: ['비밀번호에는 하나이상의 숫자가 포함되어야 합니다.', 'Password must contain at least one number.', 'パスワードには一つ以上の数字を含める必要があります。', '密码中必须包含至少一个数字。'] },
+        { value: 'Abzdeqgha1', msg: ['비밀번호에는 특수문자 하나가 포함되어야 합니다.', 'Password must contain at least one special character.', 'パスワードには特殊文字を一つ含める必要があります。', '密码中必须包含一个特殊字符。'] },
+        { value: 'abzdeqgkj1!', msg: ['비밀번호에는 하나이상의 영문 대문자가가 포함되어야 합니다.', 'Password must contain at least one uppercase letter.', 'パスワードには一つ以上の英大文字を含める必要があります。', '密码中必须包含至少一个大写字母。'] },
+        { value: 'ABZDEMGHA1!', msg: ['비밀번호에는 하나이상의 영문 소문자가 포함되어야 합니다.', 'Password must contain at least one lowercase letter.', 'パスワードには一つ以上の英小文字を含める必要があります。', '密码中必须包含至少一个小写字母。'] },
+        { value: 'Abc123!abc', msg: ['연속된 3자리 문자열은 사용할 수 없습니다.', 'Consecutive three-digit strings are not allowed.', '連続した3桁の文字列は使用できません。', '不得使用连续的三个字符。'] },
+      ].forEach(({ value, msg }) => {
+        cy.validateInputField({ inputSelector: '#password', clickSelector: '.ant-modal-footer > .ant-btn', value, expectedMessage: msg });
+      });
+
+      [
+        { value: '', msg: ['비밀번호를 입력해주세요.', 'Please enter your password', 'パスワードをご入力ください。', '请输入密码。'] },
+        { value: 'Different1!', msg: ['비밀번호가 일치하지 않습니다', 'Passwords do not match.', 'パスワードが一致しません。', '密码不一致。'] },
+      ].forEach(({ value, msg }) => {
+        cy.validateInputField({ inputSelector: '#confirm', clickSelector: '.ant-modal-footer > .ant-btn', value, expectedMessage: msg });
+      });
+
+      cy.validateInputField({
+        inputSelector: '#allow_ip1',
+        clickSelector: '.ant-modal-footer > .ant-btn',
+        value: 'a',
+        expectedMessage: ['올바른 IP 형식이 아닙니다.', 'IP address is not in the correct format.', '正しいIP形式ではありません。', 'IP格式不正确。'],
+      });
+    });
+
+    it('24-9) 설정 > 시스템 관리자 > 계정 관리 > 팝업 탭 이동', () => {
+      openAccountManagePopup();
+
+      cy.get('.ant-pro-card-tabs > .ant-tabs > .ant-tabs-nav > .ant-tabs-nav-wrap > .ant-tabs-nav-list')
+        .find('.ant-tabs-tab-btn').eq(1).click();
+      cy.get('.ant-pro-card-tabs > .ant-tabs > .ant-tabs-nav > .ant-tabs-nav-wrap > .ant-tabs-nav-list')
+        .find('.ant-tabs-tab-btn').eq(2).click();
+
+      closeVisibleModal();
+    });
+
+    it('24-10) 설정 > 알림/로그 연동 페이지 확인', () => {
+      openTab(tabSelectors.notificationLog);
+      cy.languagePack('설정 > 알림/로그 연동');
+    });
+
+    itTTS('24-11) 설정 > 제품 버전 관리 페이지 및 동기화 정보/동기화 스케줄 추가 팝업 확인', () => { // TTS 전용
+      openTab(tabSelectors.versionManage);
+      cy.languagePack('설정 > 제품 버전 관리');
+
+      cy.get('[style="display: flex; align-items: center; gap: 8px;"] > .ant-row > :nth-child(1) > .ant-btn').click();
+      cy.wait(1000);
+      cy.languagePack('설정 > 제품 버전 관리 > 동기화 정보 팝업');
+      closeVisibleModal();
+
+      cy.get('[style="display: flex; align-items: center; gap: 8px;"] > .ant-row > :nth-child(2) > .ant-btn').click();
+      cy.wait(1000);
+      cy.languagePack('설정 > 제품 버전 관리 > 동기화 스케줄 추가 팝업');
+      closeVisibleModal();
+    });
+
+    itTTS('24-12) 설정 > 데이터 백업/복구 페이지 및 백업 스케줄 추가/수동 백업 실행 팝업 확인', () => { // TTS 전용
+      openTab(tabSelectors.backupRestore);
+      cy.languagePack('설정 > 데이터 백업/복구');
+
+      cy.get('.backup_bottom_btn_area___sD8mk > .ant-btn-default').click();
+      cy.wait(1000);
+      cy.languagePack('설정 > 데이터 백업/복구 > 데이터 백업 > 백업 스케줄 추가 팝업');
+      closeVisibleModal();
+
+      cy.get('.backup_bottom_btn_area___sD8mk > [style="margin: 0px 5px;"]').click();
+      cy.wait(1000);
+      cy.languagePack('설정 > 데이터 백업/복구 > 데이터 백업 > 수동 백업 실행 팝업');
+      cy.get('.ant-modal-confirm-btns > .ant-btn-default').click();
+    });
+
+    itTTS('24-13) 설정 > 데이터 백업/복구 > 데이터 복구 페이지 확인', () => { // TTS 전용
+      openTab(tabSelectors.backupRestore);
+      cy.get('[data-node-key="restoreData"]').click();
+      cy.wait(1000);
+      cy.languagePack('설정 > 데이터 백업/복구 > 데이터 복구');
+    });
+
+    it('24-14) 설정 > 시스템 정보 페이지 확인', () => {
+      openTab(tabSelectors.systemInfo);
+      cy.languagePack('설정 > 시스템 정보');
+    });
+
+    itTTS('24-15) 설정 > 시스템 설정 > 보안USB 반출 원본파일 저장소 페이지 확인', () => { // TTS 전용
+      openTab(tabSelectors.systemSettings);
+      cy.get('[data-node-key="securityUSBexportFileStorage"]').click();
+      cy.wait(1000);
+      cy.languagePack('설정 > 시스템 정보 > 보안USB 반출 원본파일 저장소');
+    });
+
+    itTTS('24-16) 설정 > 시스템 설정 > API Key 관리 페이지 및 추가 팝업 확인', () => { // TTS 전용
+      openTab(tabSelectors.systemSettings);
+      cy.get('[data-node-key="apiKeyManage"]').click();
+      cy.wait(1000);
+      cy.languagePack('설정 > 시스템 정보 > API Key 관리');
+
+      cy.get('[style="display: flex; width: 100%; justify-content: flex-end; margin-bottom: 15px;"] > .ant-btn').click();
+      cy.wait(1000);
+      cy.languagePack('설정 > 시스템 정보 > API Key 관리 > 추가 팝업');
+      closeVisibleModal();
+    });
+
+    itTTS('24-17) 설정 > 시스템 설정 > 서버 관리 페이지 및 IP수정/용량 체크 실행 팝업 확인', () => { // TTS 전용
+      openTab(tabSelectors.systemSettings);
+      cy.get('[data-node-key="systemSettingAdvancedSetting"]').click();
+      cy.wait(1000);
+      cy.languagePack('설정 > 시스템 정보 > 서버 관리');
+
+      cy.get('[style="display: flex; align-items: center; gap: 12px;"] > .ant-btn').click();
+      cy.wait(1000);
+      cy.languagePack('설정 > 시스템 정보 > 서버 관리 > IP 수정');
+      closeVisibleModal();
+
+      cy.get('.path_setting___XrfsI > :nth-child(3) > .ant-btn').click();
+      cy.wait(1000);
+      cy.languagePack('설정 > 시스템 정보 > 서버 관리 > 서버 용량 체크 실행 팝업');
+      closeVisibleModal();
+
+      cy.get('[style="margin-top: 14px;"] > :nth-child(3) > .ant-btn').click();
+      cy.wait(1000);
+      cy.languagePack('설정 > 시스템 정보 > 서버 관리 > 보안 USB 원본파일 저장 서버 용량 체크 실행 팝업');
+      closeVisibleModal();
+    });
+
   });
+
+  // 언어팩 누락 누적 요약은 commands.js의 전역 after()에서 공통 출력된다.
 });
 
