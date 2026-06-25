@@ -1,11 +1,11 @@
-describe('TTSC E2E 자동화 테스트', () => {
+// ===== 실행 모드 (TTS / TTSC) =====
+// ▼▼▼ 여기 한 줄만 바꿔서 모드 전환 ('TTS' 또는 'TTSC') — npx --env 옵션 불필요 ▼▼▼
+const MODE = 'TTSC';   // ← TTS로 돌리려면 'TTS'로 변경
+// ▲▲▲
+const isTTS = MODE === 'TTS';
+const isTTSC = !isTTS;
 
-  // ===== 실행 모드 (TTS / TTSC) =====
-  // ▼▼▼ 여기 한 줄만 바꿔서 모드 전환 ('TTS' 또는 'TTSC') — npx --env 옵션 불필요 ▼▼▼
-  const MODE = 'TTSC';   // ← TTS로 돌리려면 'TTS'로 변경
-  // ▲▲▲
-  const isTTS = MODE === 'TTS';
-  const isTTSC = !isTTS;
+describe(`${MODE} E2E 자동화 테스트`, () => {
 
   // 모드별 로그인 (정상 계정)
   const loginByMode = () =>
