@@ -1,9 +1,10 @@
-describe(`${(Cypress.env('mode') || 'TTSC').toUpperCase()} E2E 자동화 테스트`, () => {
+describe('TTSC E2E 자동화 테스트', () => {
 
   // ===== 실행 모드 (TTS / TTSC) =====
-  // 실행 시: npx cypress run --env mode=TTS   (지정 안 하면 기본 TTSC)
-  const MODE   = (Cypress.env('mode') || 'TTSC').toUpperCase();
-  const isTTS  = MODE === 'TTS';
+  // ▼▼▼ 여기 한 줄만 바꿔서 모드 전환 ('TTS' 또는 'TTSC') — npx --env 옵션 불필요 ▼▼▼
+  const MODE = 'TTSC';   // ← TTS로 돌리려면 'TTS'로 변경
+  // ▲▲▲
+  const isTTS = MODE === 'TTS';
   const isTTSC = !isTTS;
 
   // 모드별 로그인 (정상 계정)
@@ -12,7 +13,7 @@ describe(`${(Cypress.env('mode') || 'TTSC').toUpperCase()} E2E 자동화 테스�
   // 잘못된/특정 자격증명 로그인 (1-1~1-3 검증용)
   const loginAs = (id, pw) => (isTTS ? cy.loginTTS(id, pw) : cy.loginTTSC_STG(id, pw));
   // 모드 전용 테스트 (해당 모드 아니면 skip)
-  const itTTS  = isTTS  ? it : it.skip;
+  const itTTS = isTTS ? it : it.skip;
   const itTTSC = isTTSC ? it : it.skip;
   // 롤백 단어를 모드에 따라 requiredSets에 추가 (TTS만 '롤백' 포함)
   const ROLLBACK = { ko: '롤백', en: 'Rollback', jp: 'ロールバック', cn: '回滚' };
@@ -1388,46 +1389,46 @@ describe(`${(Cypress.env('mode') || 'TTSC').toUpperCase()} E2E 자동화 테스�
       const PAGE_DESC = '현황 > 자산관리';
       const CHECKBOX_SELECTOR =
         '[style="display: flex; align-items: center; gap: 8px;"] > .ant-checkbox-wrapper > .ant-checkbox > .ant-checkbox-input';
-  
+
       beforeEach(() => {
         // cy.loginTTS_STG("pshyun43@inca.co.kr", "!Incasys0");
         cy.viewport(1440, 900);
         cy.wait(1000);
         cy.chooseVisit('/organization/assetManagement');
-  
+
         cy.get('[style="opacity: 1; order: 4;"] > .ant-menu-title-content > a').click();
         cy.wait(1000);
         cy.get(CHECKBOX_SELECTOR).check();
         cy.wait(2500);
         cy.languagePack(PAGE_DESC);
       });
-  
+
       // 커스텀 명령 cy.runContextMenuAction 사용 (commands.js)
       const runContextMenuAction = (itemIndex, desc, needLeftClick = false) =>
         cy.runContextMenuAction(itemIndex, desc, { needLeftClick });
-  
+
       it('12-1) 현황 > 자산관리 > 일반정보 페이지 진입 및 롤백 팝업 창 확인', () => {
         cy.languagePack(PAGE_DESC);
         runContextMenuAction(0, '현황 > 자산관리 > 일반정보 > 롤백 > 자산관리', true);
       });
-  
+
       it('12-2) 현황 > 자산관리 > 일반정보 페이지 진입 및 업데이트 팝업 창 확인', () => {
         cy.languagePack(PAGE_DESC);
         runContextMenuAction(1, '현황 > 자산관리 > 일반정보 > 업데이트 > 자산관리', true);
       });
-  
+
       it('12-3) 현황 > 자산관리 > 시스템 반출 페이지 확인', () => {
         cy.languagePack(PAGE_DESC);
         cy.contains('[data-node-key]', /시스템 반출|System Export|システム持ち出し|系统导出/).click();
         cy.languagePack('현황 > 자산관리 > 시스템 반출');
       });
-  
+
       it('12-4) 현황 > 자산관리 > 시스템 반입 페이지 확인', () => {
         cy.languagePack(PAGE_DESC);
         cy.contains('[data-node-key]', /시스템 반입|System Import|システム持ち込み|系统导入/).click();
         cy.languagePack('현황 > 자산관리 > 시스템 반입');
       });
-  
+
     });
   }
 
@@ -2123,60 +2124,62 @@ describe(`${(Cypress.env('mode') || 'TTSC').toUpperCase()} E2E 자동화 테스�
     });
   });
   if (isTTS) {
-  describe('22) 정책 > 자산관리', () => {
-    beforeEach(() => {
-      cy.viewport(1440, 900);
-      cy.loginTTS('admin01', '!Incasys0');
-      goPolicyPage();
-      openTab(tabSelectors.assetManage);
-    });
-
-    it('22-1) 일반 설정 페이지 확인', () => {
-      cy.languagePack('정책 > 자산관리 > 일반 설정');
-
-      // 반입 기준 팝업: 트리거 클릭 → IP 입력 → 확인 → 적용 → 성공 (두 케이스 공통)
-      const fillImportRuleAndSave = (triggerSelector, desc, { withSecondIp = false } = {}) => {
-        cy.get(triggerSelector).click();
-        cy.wait(1000);
-        cy.languagePack(desc);
-        cy.get('#ip').clear().type(randomIp());
-        if (withSecondIp) cy.get('#ip2').clear().type(randomIp());
-        cy.get('[style="padding-left: 4px; padding-right: 4px;"] > .ant-btn-primary').click();
-        cy.get('.ant-form-item-control-input-content > .ant-btn').click();
-        savePolicyAndExpectSuccess();
-      };
-
-      fillImportRuleAndSave(':nth-child(2) > .take_out_body_area > .ant-btn', '정책 > 자산관리 > 사외 정책 관리 > 반입 기준 IP Address 팝업', { withSecondIp: true });
-      fillImportRuleAndSave(':nth-child(3) > .take_out_body_area > .ant-btn', '정책 > 자산관리 > 사외 정책 관리 > 반입 기준 PING');
-    });
-
-    it('22-2) 사외 정책 관리 페이지 확인', () => {
-      expandTreeNodes(3);
-      clickTreeAndCheck(':nth-child(5) > .ant-tree-node-content-wrapper > .ant-tree-title', '정책 > 자산관리 > 사외 정책 관리');
-    });
-
-    it('22-3) 프로그램 실행 제어 페이지 및 확장자명 검색 확인/추가 및 저장 동작 확인', () => {
-      expandTreeNodes(3);
-      clickTreeAndCheck(':nth-child(6) > .ant-tree-node-content-wrapper > .ant-tree-title', '정책 > 보안 USB > 반출입 설정');
-
-      cy.searchAndAssertContainsInTableColumn({
-        headerRegex: /(프로그램\s*명|Program\s*name|プログラム名|程序名称)/i,
-        label: '프로그 명',
-        dropdownSelector: '.ant-pro-core-field-dropdown-label > .ant-pro-core-field-label',
-        inputSelector: '#program_name',
-        submitSelector: '.ant-pro-core-dropdown-footer > .ant-btn-primary > span',
+    describe('22) 정책 > 자산관리', () => {
+      beforeEach(() => {
+        cy.viewport(1440, 900);
+        cy.loginTTS('admin01', '!Incasys0');
+        goPolicyPage();
+        openTab(tabSelectors.assetManage);
       });
 
-      cy.get('div > .ant-btn-default').click();
-      cy.wait(1000);
-      cy.languagePack('정책 > 자산관리 > 프로그램 실행 제어 > 추가');
-      cy.get('.ant-form-item-control-input-content > .ant-input-affix-wrapper > #program_name').clear().type(`TestAuto_${Cypress._.random(1000, 9999)}`); // 확장자명은 공백 없는 형식
-      cy.get('#process_name').clear().type(`TestAuto_${Cypress._.random(1000, 9999)}`);
-      selectDropdownOption('.ant-select-selector > .ant-select-selection-search > #category_id');
-      cy.get('.ant-modal-footer > div > .ant-btn').click();
-      savePolicyAndExpectSuccess();
+      it('22-1) 일반 설정 페이지 확인', () => {
+        cy.languagePack('정책 > 자산관리 > 일반 설정');
+
+        // 반입 기준 팝업: 트리거 클릭 → IP 입력 → 확인 → 적용 → 성공 (두 케이스 공통)
+        const fillImportRuleAndSave = (triggerSelector, desc, { withSecondIp = false } = {}) => {
+          cy.get(triggerSelector).click();
+          cy.wait(1000);
+          cy.languagePack(desc);
+          cy.get('#ip').clear().type(randomIp());
+          if (withSecondIp) cy.get('#ip2').clear().type(randomIp());
+          cy.get('[style="padding-left: 4px; padding-right: 4px;"] > .ant-btn-primary').click();
+          cy.get('.ant-form-item-control-input-content > .ant-btn').click();
+          savePolicyAndExpectSuccess();
+        };
+
+        fillImportRuleAndSave(':nth-child(2) > .take_out_body_area > .ant-btn', '정책 > 자산관리 > 사외 정책 관리 > 반입 기준 IP Address 팝업', { withSecondIp: true });
+        fillImportRuleAndSave(':nth-child(3) > .take_out_body_area > .ant-btn', '정책 > 자산관리 > 사외 정책 관리 > 반입 기준 PING');
+      });
+
+      it('22-2) 사외 정책 관리 페이지 확인', () => {
+        expandTreeNodes(3);
+        cy.wait(1000);
+        clickTreeAndCheck(':nth-child(5) > .ant-tree-node-content-wrapper > .ant-tree-title', '정책 > 자산관리 > 사외 정책 관리');
+      });
+
+      it('22-3) 프로그램 실행 제어 페이지 및 확장자명 검색 확인/추가 및 저장 동작 확인', () => {
+        expandTreeNodes(3);
+        cy.wait(1000);
+        clickTreeAndCheck(':nth-child(6) > .ant-tree-node-content-wrapper > .ant-tree-title', '정책 > 보안 USB > 반출입 설정');
+
+        cy.searchAndAssertContainsInTableColumn({
+          headerRegex: /(프로그램\s*명|Program\s*name|プログラム名|程序名称)/i,
+          label: '프로그 명',
+          dropdownSelector: '.ant-pro-core-field-dropdown-label > .ant-pro-core-field-label',
+          inputSelector: '#program_name',
+          submitSelector: '.ant-pro-core-dropdown-footer > .ant-btn-primary > span',
+        });
+
+        cy.get('div > .ant-btn-default').click();
+        cy.wait(1000);
+        cy.languagePack('정책 > 자산관리 > 프로그램 실행 제어 > 추가');
+        cy.get('.ant-form-item-control-input-content > .ant-input-affix-wrapper > #program_name').clear().type(`TestAuto_${Cypress._.random(1000, 9999)}`); // 확장자명은 공백 없는 형식
+        cy.get('#process_name').clear().type(`TestAuto_${Cypress._.random(1000, 9999)}`);
+        selectDropdownOption('.ant-select-selector > .ant-select-selection-search > #category_id');
+        cy.get('.ant-modal-footer > div > .ant-btn').click();
+        savePolicyAndExpectSuccess();
+      });
     });
-  });
   }
 
   describe('23) 로그', () => {
@@ -2186,7 +2189,7 @@ describe(`${(Cypress.env('mode') || 'TTSC').toUpperCase()} E2E 자동화 테스�
       firewall: '[style="opacity: 1; order: 2;"] > .ant-menu-title-content > a',
       media: '[style="opacity: 1; order: 3;"] > .ant-menu-title-content > a',
       securityUsb: '[style="opacity: 1; order: 4;"] > .ant-menu-title-content > a',
-      assetManage: '[style="opacity: 1; order: 5;"] > .ant-menu-title-content > a', // TTS 전용
+      // assetManage: '[style="opacity: 1; order: 5;"] > .ant-menu-title-content > a', // TTS 용
       selfProtect: `[style="opacity: 1; order: ${isTTS ? 6 : 5};"] > .ant-menu-title-content > a`,
       server: `[style="opacity: 1; order: ${isTTS ? 7 : 6};"] > .ant-menu-title-content > a`,
     };
@@ -2469,6 +2472,18 @@ describe(`${(Cypress.env('mode') || 'TTSC').toUpperCase()} E2E 자동화 테스�
     });
 
     it('24-8) 설정 > 시스템 관리자 > 계정 관리 > 성명/비밀번호/비밀번호 확인/IP 입력값 유효성 검증', () => {
+      cy.wait(2000)
+      cy.get('#pw_complexity_yn').then(($cb) => {
+        if ($cb.is(':checked')) {
+
+        } else {
+          cy.get('#pw_complexity_yn').check({ force: true });   // 안 돼 있으면 체크
+          cy.wait(2000)
+          cy.get('.menu_save > .ant-btn').click()
+          cy.get('.ant-modal-confirm-btns > .ant-btn-primary').click()
+        }
+      });
+
       openAccountManagePopup();
 
       cy.validateInputField({
@@ -2480,12 +2495,12 @@ describe(`${(Cypress.env('mode') || 'TTSC').toUpperCase()} E2E 자동화 테스�
 
       [
         { value: '', msg: ['비밀번호를 입력해주세요.', 'Please enter your password', 'パスワードをご入力ください。', '请输入密码。'] },
-        { value: 'Ab1!abzd', msg: ['비밀번호는 최소 9자 입니다.', 'Password must be at least 9 characters long.', 'パスワードは最小9文字です。', '密码最少为9个字符。'] },
+        { value: 'Ab1!abzd', msg: ['비밀번호는 최소 10자 입니다.', 'Password must be at least 10 characters long.', 'パスワードは最小10文字です。', '密码最少为10个字符。'] },
         { value: 'Qa@!sfrdg', msg: ['비밀번호에는 하나이상의 숫자가 포함되어야 합니다.', 'Password must contain at least one number.', 'パスワードには一つ以上の数字を含める必要があります。', '密码中必须包含至少一个数字。'] },
         { value: 'Abzdeqgha1', msg: ['비밀번호에는 특수문자 하나가 포함되어야 합니다.', 'Password must contain at least one special character.', 'パスワードには特殊文字を一つ含める必要があります。', '密码中必须包含一个特殊字符。'] },
-        { value: 'abzdeqgkj1!', msg: ['비밀번호에는 하나이상의 영문 대문자가가 포함되어야 합니다.', 'Password must contain at least one uppercase letter.', 'パスワードには一つ以上の英大文字を含める必要があります。', '密码中必须包含至少一个大写字母。'] },
+        { value: 'abzdeqgkj1!', msg: ['비밀번호에는 하나이상의 영문 대문자가 포함되어야 합니다.', 'Password must contain at least one uppercase letter.', 'パスワードには一つ以上の英大文字を含める必要があります。', '密码中必须包含至少一个大写字母。'] },
         { value: 'ABZDEMGHA1!', msg: ['비밀번호에는 하나이상의 영문 소문자가 포함되어야 합니다.', 'Password must contain at least one lowercase letter.', 'パスワードには一つ以上の英小文字を含める必要があります。', '密码中必须包含至少一个小写字母。'] },
-        { value: 'Abc123!abc', msg: ['연속된 3자리 문자열은 사용할 수 없습니다.', 'Consecutive three-digit strings are not allowed.', '連続した3桁の文字列は使用できません。', '不得使用连续的三个字符。'] },
+        { value: 'Abc123!abc', msg: ['키보드 배열로 3자 이상 연속된 문자는 사용할 수 없습니다.', '3 or more consecutive characters from a keyboard layout are not allowed.', 'キーボード配列で3文字以上連続した文字は使用できません。', '不能使用键盘排列连续3个字符以上。'] },
       ].forEach(({ value, msg }) => {
         cy.validateInputField({ inputSelector: '#password', clickSelector: '.ant-modal-footer > .ant-btn', value, expectedMessage: msg });
       });
@@ -2497,11 +2512,27 @@ describe(`${(Cypress.env('mode') || 'TTSC').toUpperCase()} E2E 자동화 테스�
         cy.validateInputField({ inputSelector: '#confirm', clickSelector: '.ant-modal-footer > .ant-btn', value, expectedMessage: msg });
       });
 
+      cy.get('.ant-space-item > .ant-btn').click();
+
       cy.validateInputField({
-        inputSelector: '#allow_ip1',
+        inputSelector: '#allow_ip_list_0_start_ip',
         clickSelector: '.ant-modal-footer > .ant-btn',
         value: 'a',
         expectedMessage: ['올바른 IP 형식이 아닙니다.', 'IP address is not in the correct format.', '正しいIP形式ではありません。', 'IP格式不正确。'],
+      });
+
+      cy.get('#allow_ip_list_0_start_ip').clear().type('10.10.10.10');
+
+      [
+        { value: 'a', msg: ['올바른 IP 형식이 아닙니다.', 'IP address is not in the correct format.', '正しいIP形式ではありません。', 'IP格式不正确。'] },
+        { value: '1.1.1.1', msg: ['끝 IP가 시작 IP보다 작을 수 없습니다.', 'End IP cannot be smaller than the start IP.', '終了IPは開始IPより小さくできません。', '结束IP不能小于起始IP。'] },
+      ].forEach(({ value, msg }) => {
+        cy.validateInputField({
+          inputSelector: '#allow_ip_list_0_end_ip',
+          clickSelector: '.ant-modal-footer > .ant-btn',
+          value,
+          expectedMessage: msg,
+        });
       });
     });
 
