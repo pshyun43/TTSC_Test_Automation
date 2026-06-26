@@ -1531,8 +1531,8 @@ describe(`${MODE} E2E 자동화 테스트`, () => {
     firewall: '[style="opacity: 1; order: 2;"] > .ant-menu-title-content > a',
     media: '[style="opacity: 1; order: 3;"] > .ant-menu-title-content > a',
     securityUsb: '[style="opacity: 1; order: 4;"] > .ant-menu-title-content > a',
-    selfProtect: `[style="opacity: 1; order: ${isTTS ? 6 : 5};"] > .ant-menu-title-content > a`,
-    assetManage: '[style="opacity: 1; order: 5;"] > .ant-menu-title-content > a', // TTS 전용
+    selfProtect: '[style="opacity: 1; order: 5;"] > .ant-menu-title-content > a',
+    assetManage: '[style="opacity: 1; order: 6;"] > .ant-menu-title-content > a', // TTS 전용 (자체보호 뒤)
   };
 
   const closeVisibleModal = () => {
