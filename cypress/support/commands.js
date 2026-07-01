@@ -706,8 +706,29 @@ afterEach(function () {
   }
 });
 
-// === 스펙 종료 시: results 폴더에 에러 리포트(JSON) 저장 (기록만) ===
+// === 스펙 종료 시: 언어팩 누적 요약 + results 폴더에 에러 리포트(JSON) 저장 (기록만) ===
 after(() => {
+  // 언어팩 누락 누적 요약 출력
+  if (languagePackIssues.length === 0) {
+    Cypress.log({
+      name: 'LANGUAGE_PACK_SUMMARY',
+      message: '✓ 전체 테스트에서 언어팩 누락 없음',
+    });
+  } else {
+    let summary = `❌❌❌ 전체 테스트 누적 언어팩 누락 목록 (${languagePackIssues.length}개 페이지)\n`;
+    languagePackIssues.forEach((issue) => {
+      summary +=
+        `\n\n❌❌${issue.page} 누락 ${issue.offenders.length}건\n` +
+        issue.offenders.map((o) => ` ${o}`).join('\n');
+    });
+    Cypress.log({
+      name: 'LANGUAGE_PACK_SUMMARY',
+      message: summary,
+      consoleProps: () => ({ summary, issues: languagePackIssues }),
+    });
+  }
+
+  // 에러 리포트 저장
   const pick = (types) =>
     detectedErrors
       .filter((e) => types.includes(e.type))
