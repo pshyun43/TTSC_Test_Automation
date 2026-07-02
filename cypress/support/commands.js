@@ -238,9 +238,11 @@ Cypress.Commands.add('closeModalAndWait', (options = {}) => {
 // 요소 있으면 클릭 (없으면 로그만)
 Cypress.Commands.add('clickIfExists', (selector, onFound, emptyMessage = '대상 요소 없음') => {
   cy.get('body').then(($body) => {
-    const $el = $body.find(selector).filter(':visible');
-    if ($el.length > 0) {
-      cy.wrap($el.first()).click({ force: true });
+    if ($body.find(selector).filter(':visible').length > 0) {
+      // 찾아둔 요소를 그대로 클릭하지 않고 다시 조회해서 클릭 —
+      // 대시보드처럼 리렌더가 잦은 화면에서 detached 노드를 클릭해
+      // 클릭이 무효가 되는 것을 방지 (cy.get은 클릭 가능 상태까지 자동 재시도)
+      cy.get(selector).filter(':visible').first().click({ force: true });
       if (onFound) onFound();
     } else {
       cy.log(emptyMessage);
@@ -268,10 +270,11 @@ Cypress.Commands.add('filltering', ({
   extraAllowed = [],
   selector = '.ant-pro-form-light-filter-container',
   failMessage = '필수 텍스트 세트 중 하나 이상이 포함되어야 합니다.',
+  timeout = 20000, // 페이지 전환 후 필터 영역 렌더까지 대기
 }) => {
   const escapeRegExp = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-  cy.get(selector).invoke('text').then((fullText) => {
+  cy.get(selector, { timeout }).invoke('text').then((fullText) => {
     const allRequiredWords = requiredSets.flatMap((s) => s.words);
     const allAllowed = [...allRequiredWords, ...extraAllowed];
 
