@@ -87,6 +87,9 @@ const login = (envKey, username, password, options = {}) => {
     if (expectSuccess) {
       // 로그인 처리(토큰 발급 + 리다이렉트)가 끝난 뒤에야 다음 명령 진행
       cy.location('pathname', { timeout }).should('not.include', LOGIN_PATH);
+      // 토큰/쿠키 저장이 완전히 끝난 뒤 세션 스냅샷이 찍히도록 정착 대기
+      // (이게 없으면 불완전한 세션이 캐시되어 복원할 때마다 로그인 화면으로 튕김)
+      cy.wait(1000);
     }
   };
 
@@ -96,7 +99,16 @@ const login = (envKey, username, password, options = {}) => {
 
   if (expectSuccess && useSession) {
     // 최초 1회만 실제 로그인, 이후에는 저장된 세션(쿠키/스토리지) 복원
-    cy.session(['login', envKey, username], performLogin, { cacheAcrossSpecs: true });
+    cy.session(['login', envKey, username], performLogin, {
+      cacheAcrossSpecs: true,
+      validate: () => {
+        // 복원한 세션이 실제로 유효한지 확인 — 로그인 화면으로 리다이렉트되면
+        // cy.session이 setup(실제 로그인)을 자동으로 다시 수행한다.
+        // 러너 로그의 session 상태로 판별 가능: (restored)=캐시 사용, (recreated)=재로그인
+        cy.visit(baseUrl);
+        cy.location('pathname', { timeout: 15000 }).should('not.include', LOGIN_PATH);
+      },
+    });
     return;
   }
   performLogin();
