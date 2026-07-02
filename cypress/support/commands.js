@@ -236,18 +236,36 @@ Cypress.Commands.add('closeModalAndWait', (options = {}) => {
 });
 
 // 요소 있으면 클릭 (없으면 로그만)
-Cypress.Commands.add('clickIfExists', (selector, onFound, emptyMessage = '대상 요소 없음') => {
-  cy.get('body').then(($body) => {
-    if ($body.find(selector).filter(':visible').length > 0) {
-      // 찾아둔 요소를 그대로 클릭하지 않고 다시 조회해서 클릭 —
-      // 대시보드처럼 리렌더가 잦은 화면에서 detached 노드를 클릭해
-      // 클릭이 무효가 되는 것을 방지 (cy.get은 클릭 가능 상태까지 자동 재시도)
-      cy.get(selector).filter(':visible').first().click({ force: true });
-      if (onFound) onFound();
-    } else {
-      cy.log(emptyMessage);
+//
+// 주의: 대시보드 ⧁ 아이콘처럼 "데이터 로드 후에야 렌더되는" 요소를 한 번만
+// 검사하면, 로딩 중에 판정해 실제로 있는 요소를 없다고 스킵하게 된다.
+// → 로딩 스피너가 끝날 때까지 기다린 뒤, appearTimeout 동안 재시도하며 판정한다.
+Cypress.Commands.add('clickIfExists', (selector, onFound, emptyMessage = '대상 요소 없음', options = {}) => {
+  const { appearTimeout = 4000, interval = 500, spinnerTimeout = 20000 } = options;
+
+  // 1) 화면 로딩(스피너)이 진행 중이면 끝날 때까지 대기
+  cy.get('body', { log: false }).then(($body) => {
+    if ($body.find('.ant-spin-spinning').length) {
+      cy.get('.ant-spin-spinning', { timeout: spinnerTimeout }).should('not.exist');
     }
   });
+
+  // 2) appearTimeout 동안 요소 등장을 재시도하며 확인 — 끝까지 없으면 스킵 처리
+  const tryFind = (attemptsLeft) => {
+    cy.get('body', { log: false }).then(($body) => {
+      if ($body.find(selector).filter(':visible').length > 0) {
+        // 찾아둔 노드가 아니라 다시 조회한 최신 노드를 클릭 (detached 클릭 방지)
+        cy.get(selector).filter(':visible').first().click({ force: true });
+        if (onFound) onFound();
+      } else if (attemptsLeft > 0) {
+        cy.wait(interval, { log: false });
+        tryFind(attemptsLeft - 1);
+      } else {
+        cy.log(emptyMessage);
+      }
+    });
+  };
+  tryFind(Math.ceil(appearTimeout / interval));
 });
 
 // 페이지 전환 안정화
