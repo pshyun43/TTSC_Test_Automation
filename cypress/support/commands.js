@@ -326,14 +326,24 @@ Cypress.Commands.add('buildRequiredSets', () => {
 });
 
 // 컬럼 기준 랜덤 선택 → 검색 → 결과 포함 검증 (fixed-header / scroll-horizontal 모두 대응)
+// opts:
+//   - headerRegex/label/dropdownSelector/inputSelector/submitSelector : 필수
+//   - confirmSelector : (선택) 검색 실행 후 추가로 클릭할 확인 버튼 (팝오버 footer 등)
+//   - headerTimeout   : 컬럼 헤더 렌더 대기 시간 (기본 20초 — 컬럼 설정을 서버에서
+//                       불러오는 페이지는 헤더가 늦게 렌더될 수 있음)
 Cypress.Commands.add('searchAndAssertContainsInTableColumn', (opts) => {
   const {
     headerRegex, label, dropdownSelector, inputSelector, submitSelector,
-    waitMs = 2000, timeout = 10000, pickTransform = (v) => v,
+    confirmSelector = opts.confirmText, // confirmText 로 넘겨도 동작 (별칭)
+    waitMs = 2000, timeout = 10000, headerTimeout = 20000, pickTransform = (v) => v,
   } = opts;
 
+  // 테이블 로딩(스피너)이 끝날 때까지 먼저 대기 — 로딩 중에는 헤더가 없을 수 있음
+  cy.get('.ant-spin-spinning', { timeout: headerTimeout }).should('not.exist');
+
   const getTable = () =>
-    cy.contains('.ant-table-wrapper th', headerRegex).closest('.ant-table-wrapper');
+    cy.contains('.ant-table-wrapper th', headerRegex, { timeout: headerTimeout })
+      .closest('.ant-table-wrapper');
 
   getTable().contains('th', headerRegex).invoke('index').then((colIdx) => {
     const cellSelector = `tbody tr.ant-table-row td:nth-child(${colIdx + 1})`;
@@ -358,6 +368,12 @@ Cypress.Commands.add('searchAndAssertContainsInTableColumn', (opts) => {
       cy.get(dropdownSelector).click();
       cy.get(inputSelector).should('be.visible').clear().type(picked);
       cy.get(submitSelector, { timeout }).filter(':visible').first().click();
+      if (confirmSelector) {
+        cy.get('body').then(($body) => {
+          const $confirm = $body.find(confirmSelector).filter(':visible');
+          if ($confirm.length) cy.wrap($confirm.first()).click({ force: true });
+        });
+      }
       cy.wait(waitMs);
 
       getTable().then(($t2) => {
