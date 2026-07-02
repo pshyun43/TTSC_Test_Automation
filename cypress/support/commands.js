@@ -39,6 +39,15 @@ const ADMIN = {
 
 const LOGIN_PATH = '/user/login';
 
+// cy.session 식별자에 로그인 절차 코드의 해시를 포함하기 위한 간단한 문자열 해시.
+// 로그인/validate 로직이 바뀌면 식별자도 바뀌어, 이전 코드로 캐시된 세션과의
+// 충돌("This session already exists" 에러)을 방지한다.
+const hashSource = (str) => {
+  let h = 0;
+  for (let i = 0; i < str.length; i += 1) h = ((h * 31) + str.charCodeAt(i)) | 0;
+  return (h >>> 0).toString(36);
+};
+
 let baseUrl = null;
 let lastLogin = null; // chooseVisit에서 세션 끊김 감지 시 자동 재로그인에 사용
 
@@ -98,21 +107,24 @@ const login = (envKey, username, password, options = {}) => {
   }
 
   if (expectSuccess && useSession) {
+    // 복원한 세션이 실제로 유효한지 확인 — 무효면 cy.session이 setup(실제 로그인)을
+    // 자동으로 다시 수행한다. (러너 로그: (restored)=캐시 사용, (recreated)=재로그인)
+    //
+    // 주의: 이 앱은 루트(/) 경로에서도 로그인 화면을 렌더링하므로 pathname 검사로는
+    // 판별 불가 — 실제 렌더 결과(로그인 폼 vs 인증 후 헤더)로 판단한다.
+    const validateSession = () => {
+      cy.visit(baseUrl);
+      // 로그인 폼(#user_id) 또는 인증 후 헤더 로고 중 하나가 렌더될 때까지 대기
+      cy.get('#user_id, .ant-pro-global-header-logo', { timeout: 15000 }).should('exist');
+      // 로그인 폼이 보이면 세션 무효 → validate 실패 → 재로그인
+      cy.get('#user_id', { timeout: 1000 }).should('not.exist');
+    };
+
     // 최초 1회만 실제 로그인, 이후에는 저장된 세션(쿠키/스토리지) 복원
-    cy.session(['login', envKey, username], performLogin, {
+    const rev = hashSource(performLogin.toString() + validateSession.toString());
+    cy.session(['login', envKey, username, rev], performLogin, {
       cacheAcrossSpecs: true,
-      validate: () => {
-        // 복원한 세션이 실제로 유효한지 확인 — 무효면 cy.session이 setup(실제 로그인)을
-        // 자동으로 다시 수행한다. (러너 로그: (restored)=캐시 사용, (recreated)=재로그인)
-        //
-        // 주의: 이 앱은 루트(/) 경로에서도 로그인 화면을 렌더링하므로 pathname 검사로는
-        // 판별 불가 — 실제 렌더 결과(로그인 폼 vs 인증 후 헤더)로 판단한다.
-        cy.visit(baseUrl);
-        // 로그인 폼(#user_id) 또는 인증 후 헤더 로고 중 하나가 렌더될 때까지 대기
-        cy.get('#user_id, .ant-pro-global-header-logo', { timeout: 15000 }).should('exist');
-        // 로그인 폼이 보이면 세션 무효 → validate 실패 → 재로그인
-        cy.get('#user_id', { timeout: 1000 }).should('not.exist');
-      },
+      validate: validateSession,
     });
     return;
   }
