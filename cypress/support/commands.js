@@ -52,35 +52,54 @@ const typeOrClear = (selector, value) => {
 };
 
 // 공통 로그인 절차 — 환경 키로 접속 대상만 바꿔서 재사용
-// expectSuccess(기본: 계정/비밀번호 둘 다 입력된 경우 true)면 로그인 페이지를
-// 벗어날 때까지 대기 — 토큰 발급 전에 다음 방문이 실행되어 로그인 화면으로
-// 튕기는 레이스를 차단한다. 로그인 실패를 검증하는 네거티브 테스트는
-// { expectSuccess: false } 를 넘기면 된다.
+//
+// options:
+//   - expectSuccess (기본: 계정/비밀번호 둘 다 입력된 경우 true)
+//       로그인 페이지를 벗어날 때까지 대기 — 토큰 발급 전에 다음 방문이
+//       실행되어 로그인 화면으로 튕기는 레이스를 차단한다.
+//       로그인 실패를 검증하는 네거티브 테스트는 { expectSuccess: false }.
+//   - useSession (기본 false)
+//       cy.session 으로 로그인 상태를 캐시 — 스펙에서 beforeEach마다 호출해도
+//       실제 UI 로그인은 최초 1회만 수행되고 이후에는 쿠키/스토리지 복원.
+//       세션이 만료되면 chooseVisit이 감지해 캐시를 버리고 자동 재로그인한다.
 const login = (envKey, username, password, options = {}) => {
   const {
     waitBeforeSubmitMs = 0,
     expectSuccess = Boolean(username && password),
     timeout = 20000,
+    useSession = false,
   } = options;
 
   baseUrl = ENVIRONMENTS[envKey];
-
   cy.viewport(1440, 900);
-  cy.clearCookies();
-  cy.clearLocalStorage();
-  cy.visit(`${baseUrl}${LOGIN_PATH}`);
 
-  typeOrClear('#user_id', username);
-  typeOrClear('#password', password);
+  const performLogin = () => {
+    cy.clearCookies();
+    cy.clearLocalStorage();
+    cy.visit(`${baseUrl}${LOGIN_PATH}`);
 
-  if (waitBeforeSubmitMs) cy.wait(waitBeforeSubmitMs);
-  cy.get('.ant-btn').click(); // 로그인 버튼 클릭
+    typeOrClear('#user_id', username);
+    typeOrClear('#password', password);
+
+    if (waitBeforeSubmitMs) cy.wait(waitBeforeSubmitMs);
+    cy.get('.ant-btn').click(); // 로그인 버튼 클릭
+
+    if (expectSuccess) {
+      // 로그인 처리(토큰 발급 + 리다이렉트)가 끝난 뒤에야 다음 명령 진행
+      cy.location('pathname', { timeout }).should('not.include', LOGIN_PATH);
+    }
+  };
 
   if (expectSuccess) {
     lastLogin = { envKey, username, password, options };
-    // 로그인 처리(토큰 발급 + 리다이렉트)가 끝난 뒤에야 다음 명령 진행
-    cy.location('pathname', { timeout }).should('not.include', LOGIN_PATH);
   }
+
+  if (expectSuccess && useSession) {
+    // 최초 1회만 실제 로그인, 이후에는 저장된 세션(쿠키/스토리지) 복원
+    cy.session(['login', envKey, username], performLogin, { cacheAcrossSpecs: true });
+    return;
+  }
+  performLogin();
 };
 
 // 로그인 동작 재사용 (TTS / TTSC / TTSC_STG)
@@ -103,6 +122,10 @@ const visitWithAuthRetry = (path, attemptsLeft) => {
       );
     }
     cy.log(`⚠ 세션 끊김 감지 → 재로그인 후 "${path}" 재방문 (남은 시도 ${attemptsLeft}회)`);
+    if (lastLogin.options && lastLogin.options.useSession) {
+      // 만료된 캐시 세션을 폐기해야 cy.session이 실제 로그인을 다시 수행함
+      cy.wrap(Cypress.session.clearAllSavedSessions(), { log: false });
+    }
     login(lastLogin.envKey, lastLogin.username, lastLogin.password, lastLogin.options);
     visitWithAuthRetry(path, attemptsLeft - 1);
   });
