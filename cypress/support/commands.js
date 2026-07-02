@@ -1,16 +1,13 @@
-// ***********************************************
-// This example commands.js shows you how to
-// create various custom commands and overwrite
-// existing commands.
+// =====================================================================
+// 커스텀 명령어 모음 (supportFile 진입점)
 //
-// For more comprehensive examples of custom
-// commands please read more here:
-// https://on.cypress.io/custom-commands
-// ***********************************************
+// 구성:
+//   - commands.js       : 로그인/이동/공용 UI 유틸 커스텀 명령 (이 파일)
+//   - errorDetection.js : HTTP/JS/콘솔/화면 에러 자동 감시 + 리포트
+//   - languagePack.js   : 언어팩(i18n) 누락 탐지 + 리포트
 //
-//
-// -- This is a parent command --
-// 반복적인 테스트 동작을 캡슐화하여 cy.명령어() 형식으로 쉽게 호출할 수 있도록 만드는 역할
+// 참고: https://on.cypress.io/custom-commands
+// =====================================================================
 import 'cypress-wait-until';
 
 // Cypress에서 테스트 스킵 기능 활성화
@@ -19,114 +16,108 @@ require('cypress-skip-test');
 // 다운로드 관련 명령어 추가
 require('cypress-downloadfile/lib/downloadFileCommand');
 
+// 전역 에러 탐지 / 언어팩 누락 탐지 자동 적용
+import './errorDetection';
+import './languagePack';
+
+// =====================================================================
+// 로그인 / 페이지 이동
+// =====================================================================
+
+// 환경별 base URL — 새 환경 추가 시 여기에 항목만 추가
+const ENVIRONMENTS = {
+  TTS: 'https://10.10.138.230',
+  TTSC: 'https://ttsc.incacube.com',
+  TTSC_STG: 'https://qa-cloudmaster.tachyonlab.com',
+};
+
+// 관리자 계정 (--env adminId=...,adminPassword=... 로 재정의 가능)
+const ADMIN = {
+  id: Cypress.env('adminId') || 'admin01',
+  password: Cypress.env('adminPassword') || '!Incasys0',
+};
+
 let baseUrl = null;
 
-//로그인 동작 재사용(TTS)
-Cypress.Commands.add('login', (username, password) => {
-  cy.viewport(1440, 900);  // 화면 크기 설정
+// 값이 있으면 입력, 없으면(undefined/'') 필드 클리어만 수행
+const typeOrClear = (selector, value) => {
+  if (value === '' || value === undefined) {
+    cy.get(selector).clear();
+  } else {
+    cy.get(selector).clear().type(value);
+  }
+};
+
+// 공통 로그인 절차 — 환경 키로 접속 대상만 바꿔서 재사용
+const login = (envKey, username, password, { waitBeforeSubmitMs = 0 } = {}) => {
+  baseUrl = ENVIRONMENTS[envKey];
+
+  cy.viewport(1440, 900);
   cy.clearCookies();
   cy.clearLocalStorage();
-  cy.visit('https://10.10.138.230/user/login');  // TTS 콘솔 접속
+  cy.visit(`${baseUrl}/user/login`);
 
-  // username이 undefined이면 빈 문자열로 처리, 빈 문자열이면 필드를 클리어
-  if (username === '' || username === undefined) {
-    cy.get('#user_id').clear();
-  } else {
-    cy.get('#user_id').type(username);
+  typeOrClear('#user_id', username);
+  typeOrClear('#password', password);
+
+  if (waitBeforeSubmitMs) cy.wait(waitBeforeSubmitMs);
+  cy.get('.ant-btn').click(); // 로그인 버튼 클릭
+};
+
+// 로그인 동작 재사용 (TTS / TTSC / TTSC_STG)
+Cypress.Commands.add('loginTTS', (username, password) => login('TTS', username, password));
+Cypress.Commands.add('loginTTSC', (username, password) => login('TTSC', username, password));
+Cypress.Commands.add('loginTTSC_STG', (username, password) =>
+  login('TTSC_STG', username, password, { waitBeforeSubmitMs: 1000 }));
+
+// 마지막 로그인 환경 기준 상대경로 이동
+Cypress.Commands.add('chooseVisit', (path) => {
+  if (!baseUrl) {
+    throw new Error('baseUrl 미설정 — chooseVisit 전에 로그인 명령(loginTTS/loginTTSC/loginTTSC_STG)이 실행되어야 합니다.');
   }
-
-  // password가 undefined이면 빈 문자열로 처리, 빈 문자열이면 필드를 클리어
-  if (password === '' || password === undefined) {
-    cy.get('#password').clear();
-  } else {
-    cy.get('#password').type(password);
-  }
-
-  cy.get('.ant-btn').click();  // 로그인 버튼 클릭
-});
-
-//로그인 동작 재사용(TTSC)
-Cypress.Commands.add('loginTTSC', (username, password) => {
-  cy.viewport(1440, 900);  // 화면 크기 설정
-  cy.clearCookies();
-  cy.clearLocalStorage();
-  baseUrl = "https://ttsc.incacube.com";
-  cy.visit('https://ttsc.incacube.com/user/login');  // TTSC 콘솔 접속
-
-  // username이 undefined이면 빈 문자열로 처리, 빈 문자열이면 필드를 클리어
-  if (username === '' || username === undefined) {
-    cy.get('#user_id').clear();
-  } else {
-    cy.get('#user_id').type(username);
-  }
-
-  // password가 undefined이면 빈 문자열로 처리, 빈 문자열이면 필드를 클리어
-  if (password === '' || password === undefined) {
-    cy.get('#password').clear();
-  } else {
-    cy.get('#password').type(password);
-  }
-
-  cy.get('.ant-btn').click();  // 로그인 버튼 클릭
-});
-
-//로그인 동작 재사용(TTSC_STG)
-Cypress.Commands.add('loginTTSC_STG', (username, password) => {
-  cy.viewport(1440, 900);  // 화면 크기 설정
-  cy.clearCookies();
-  cy.clearLocalStorage();
-  baseUrl = "http://10.10.138.242:8080";
-  cy.visit('http://10.10.138.242:8080/user/login');  // TTSC_STG 콘솔 접속
-
-  // username이 undefined이면 빈 문자열로 처리, 빈 문자열이면 필드를 클리어
-  if (username === '' || username === undefined) {
-    cy.get('#user_id').clear();
-  } else {
-    cy.get('#user_id').type(username);
-  }
-
-  // password가 undefined이면 빈 문자열로 처리, 빈 문자열이면 필드를 클리어
-  if (password === '' || password === undefined) {
-    cy.get('#password').clear();
-  } else {
-    cy.get('#password').type(password);
-  }
-  cy.wait(1000)
-  cy.get('.ant-btn').click();  // 로그인 버튼 클릭
-});
-
-Cypress.Commands.add("chooseVisit", (path) => {
   cy.visit(`${baseUrl}${path}`);
 });
 
-Cypress.Commands.add("selectAndValidateFilter", (filterDropdownSelector, filterOptionSelector, tableCheckText) => {
+// cy.session 기반 관리자 로그인 (동일 스펙 내 반복 로그인 생략)
+Cypress.Commands.add('loginSession', (envKey = 'TTS') => {
+  cy.session(`admin-login-${envKey}`, () => {
+    cy.visit(ENVIRONMENTS[envKey]);
+    cy.get('#user_id').type(ADMIN.id);
+    cy.get('#password').type(ADMIN.password);
+    cy.get('.ant-btn').click();
+    cy.url().should('not.include', '/login'); // 로그인 성공 확인
+  });
+});
+
+// =====================================================================
+// 공용 유틸 커스텀 명령 (스펙에서 cy.xxx 로 호출)
+// =====================================================================
+
+// 필터 선택 → 결과 검증 → 필터 해제
+Cypress.Commands.add('selectAndValidateFilter', (filterDropdownSelector, filterOptionSelector, tableCheckText) => {
   // 필터 열기 및 옵션 선택
   cy.get(filterDropdownSelector).click();
   cy.get(filterOptionSelector).click();
-  cy.wait(2000)
+  cy.wait(2000);
 
-  // 걀과 요소 또는 '데이터 없음' 유무 판단
+  // 결과 요소 또는 '데이터 없음' 유무 판단
   cy.get('body').then(($body) => {
     const tableSelector = 'tbody.ant-table-tbody tr.ant-table-row.ant-table-row-level-0 td span.searchIconVisible';
     const emptySelector = '.ant-empty-description';
 
-    const hasTableCells = $body.find(tableSelector).length > 0;
-    const hasEmptyMessage = $body.find(emptySelector).length > 0;
-
-    if (hasTableCells) {
+    if ($body.find(tableSelector).length > 0) {
       cy.get(tableSelector).then(($tableCells) => {
-        const containsText = [...$tableCells].some(cell =>
+        const containsText = [...$tableCells].some((cell) =>
           cell.innerText.trim().includes(tableCheckText)
         );
-
         if (containsText) {
           cy.log(`"${tableCheckText}"이 테이블에 존재합니다.`);
         } else {
           throw new Error(`테이블에 "${tableCheckText}"이 포함되어 있지 않습니다.`);
         }
       });
-    } else if (hasEmptyMessage) {
-      cy.get(emptySelector).invoke('text').then(text => {
+    } else if ($body.find(emptySelector).length > 0) {
+      cy.get(emptySelector).invoke('text').then((text) => {
         if (text.includes('데이터 없음')) {
           cy.log('필터링 결과 없음 -> "데이터 없음" 메시지 확인');
         } else {
@@ -143,163 +134,242 @@ Cypress.Commands.add("selectAndValidateFilter", (filterDropdownSelector, filterO
   cy.get(filterDropdownSelector).click();
 });
 
-// 로그인 후 쿠키 저장하기
-Cypress.Commands.add('saveSession', () => {
-  cy.visit('https://10.10.138.230');  // 로그인 페이지로 이동
-  cy.get('#user_id').type('admin01');
-  cy.get('#password').type('!Incasys0');
-  cy.get('.ant-btn').click();  // 로그인 버튼 클릭
-
-  // 로그인 후 쿠키 저장
-  cy.getCookies().then((cookies) => {
-    window.localStorage.setItem('userCookies', JSON.stringify(cookies));  // 쿠키를 localStorage에 저장
-  });
+// 모달 닫기 버튼 클릭 (보이는 첫 번째)
+Cypress.Commands.add('closeModalAndWait', (options = {}) => {
+  const { closeSelector = '.ant-modal-close-x', timeout = 10000 } = options;
+  cy.get(closeSelector, { timeout })
+    .filter(':visible')
+    .first()
+    .should('exist')
+    .click({ force: true });
 });
 
-// 쿠키를 불러와서 로그인 생략하기
-Cypress.Commands.add('restoreSession', () => {
-  cy.get('body').then((body) => {
-    const cookies = JSON.parse(window.localStorage.getItem('userCookies')); // localStorage에서 쿠키 읽기
-    if (cookies) {
-      cookies.forEach((cookie) => {
-        cy.setCookie(cookie.name, cookie.value);  // 쿠키 설정
-      });
+// 요소 있으면 클릭 (없으면 로그만)
+Cypress.Commands.add('clickIfExists', (selector, onFound, emptyMessage = '대상 요소 없음') => {
+  cy.get('body').then(($body) => {
+    const $el = $body.find(selector).filter(':visible');
+    if ($el.length > 0) {
+      cy.wrap($el.first()).click({ force: true });
+      if (onFound) onFound();
+    } else {
+      cy.log(emptyMessage);
     }
   });
 });
 
-Cypress.Commands.add('loginSession', () => {
-  cy.session('admin-login', () => {
-    cy.visit('https://10.10.138.230');
-    cy.get('#user_id').type('admin01');
-    cy.get('#password').type('!Incasys0');
-    cy.get('.ant-btn').click();
-    cy.url().should('not.include', '/login'); // 로그인 성공 확인
+// 페이지 전환 안정화
+Cypress.Commands.add('waitForPageReady', (options = {}) => {
+  const { urlIncludes, readySelector, notExistSelector = '.ant-spin-spinning', timeout = 20000 } = options;
+  if (urlIncludes) cy.location('pathname', { timeout }).should('include', urlIncludes);
+  if (notExistSelector) {
+    cy.get('body', { timeout }).then(($body) => {
+      if ($body.find(notExistSelector).length > 0) {
+        cy.get(notExistSelector, { timeout }).should('not.exist');
+      }
+    });
+  }
+  if (readySelector) cy.get(readySelector, { timeout }).should('be.visible');
+});
+
+// 필터 영역 다국어 텍스트 검증
+Cypress.Commands.add('filltering', ({
+  requiredSets = [],
+  extraAllowed = [],
+  selector = '.ant-pro-form-light-filter-container',
+  failMessage = '필수 텍스트 세트 중 하나 이상이 포함되어야 합니다.',
+}) => {
+  const escapeRegExp = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+  cy.get(selector).invoke('text').then((fullText) => {
+    const allRequiredWords = requiredSets.flatMap((s) => s.words);
+    const allAllowed = [...allRequiredWords, ...extraAllowed];
+
+    if (requiredSets.length > 0) {
+      const hasValidSet = requiredSets.some((set) => set.words.every((w) => fullText.includes(w)));
+      expect(hasValidSet, failMessage).to.be.true;
+
+      requiredSets.forEach((set) => {
+        set.words.forEach((word) => {
+          const total = (fullText.match(new RegExp(escapeRegExp(word), 'g')) || []).length;
+          const overlap = allAllowed
+            .filter((w) => w !== word && w.includes(word))
+            .reduce((sum, w) => sum + (fullText.match(new RegExp(escapeRegExp(w), 'g')) || []).length, 0);
+          const count = total - overlap;
+          expect(count, `필수 텍스트 "${word}" 가 ${count}번 발견됨 — 중복은 허용되지 않습니다.`).to.be.lte(1);
+        });
+      });
+    }
+
+    // 긴 라벨이 먼저 매칭되도록 길이 내림차순 정렬
+    const sortedAllowed = [...allAllowed].sort((a, b) => b.length - a.length);
+    const allowedPattern = new RegExp(sortedAllowed.map(escapeRegExp).join('|'), 'g');
+    let stripped = fullText.replace(allowedPattern, '');
+    stripped = stripped.replace(/[\s0-9:\/\-.,|()\[\]]/g, '');
+    if (stripped.length <= 1) {
+      cy.log(`무시 가능한 잔여 텍스트(1글자 이하): "${stripped}"`);
+      return;
+    }
+    expect(stripped, `허용되지 않은 텍스트가 포함되어 있습니다: "${stripped}"`).to.eq('');
   });
 });
 
-// 언어팩 누락 후보 패턴 (dot / underscore 기반 key들)
-const I18N_LEAK_REGEX =
-  /\b(?:[a-zA-Z0-9_-]+\.)+[a-zA-Z0-9_-]+|\b[a-zA-Z0-9]+(?:_[a-zA-Z0-9]+){2,}\b/g;
+// 날짜(요청일자) 필수 세트 생성 — 로컬 시간대 기준 (1주일 전 ~ 오늘)
+Cypress.Commands.add('buildRequiredSets', () => {
+  const end = new Date();
+  const start = new Date();
+  start.setDate(end.getDate() - 7);
+  const fmt = (d) => {
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+  };
+  const s = fmt(start);
+  const e = fmt(end);
+  return cy.wrap([
+    { lang: 'ko', words: [`요청일자: ${s} ~ ${e}`] },
+    { lang: 'en', words: [`Request Date: ${s} ~ ${e}`] },
+    { lang: 'jp', words: [`リクエスト日付: ${s} ~ ${e}`] },
+    { lang: 'cn', words: [`请求日期: ${s} ~ ${e}`] },
+  ], { log: false });
+});
 
-// 파일명(.exe/.dll/.sys/.bin/.ixd/.xlsx/.xls/.xlsm/.csv)
-const FILE_NAME_REGEX =
-  /^(?:[A-Za-z0-9_-]+\.)*[A-Za-z0-9_-]+\.(exe|dll|sys|bin|ixd|xlsx?|xlsm|csv)$/i;
+// 컬럼 기준 랜덤 선택 → 검색 → 결과 포함 검증 (fixed-header / scroll-horizontal 모두 대응)
+Cypress.Commands.add('searchAndAssertContainsInTableColumn', (opts) => {
+  const {
+    headerRegex, label, dropdownSelector, inputSelector, submitSelector,
+    waitMs = 2000, timeout = 10000, pickTransform = (v) => v,
+  } = opts;
 
-// AMD INF 계열
-const AMD_INF_FRAGMENT = '.inf_amd64_';
+  const getTable = () =>
+    cy.contains('.ant-table-wrapper th', headerRegex).closest('.ant-table-wrapper');
 
-// NvContainer 계열
-const NVCONTAINER_REGEX = /nvcontainer|nvdisplay\.container/i;
+  getTable().contains('th', headerRegex).invoke('index').then((colIdx) => {
+    const cellSelector = `tbody tr.ant-table-row td:nth-child(${colIdx + 1})`;
 
-// 백도어/트로이/Variant.Applicat 계열 (앞에서 이미 쓰던 것들)
-const MALWARE_NAME_REGEX =
-  /^(Backdoor\.[A-Za-z0-9_.]+|Trojan\.[A-Za-z0-9_.]+|Variant\.Applicat\b)/i;
-
-// UUID.zip 형태 (예: 3a79e653-2943-4a2b-a08f-15871efcaba7.zip)
-const UUID_ZIP_REGEX =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.zip$/i;
-
-// 사용자명.inca 형태 (예: euncheol.inca)
-const USER_INCA_REGEX = /^[A-Za-z0-9._-]+\.inca$/i;
-
-// 날짜형 문자열 + 버전 번호 형태 (예: 2025-11-17.1)
-const DATE_VERSION_REGEX = /^\d{4}-\d{2}-\d{2}\.\d+$/;
-
-// .tmp 확장자 파일 형태 (예: EDGEMITMP_B46D6.tmp)
-const TMP_FILE_REGEX = /\.tmp$/i;
-
-const IPV4_REGEX = /^\d{1,3}(\.\d{1,3}){3}$/;
-const NUM_DOTS_ONLY = /^[\d.]+$/;
-
-const languagePackIssues = [];
-
-Cypress.Commands.add('languagePack', (pageName = "현재 페이지") => {
-  return cy.document().then((doc) => {
-    const text = doc.body.innerText;
-
-    // 모든 후보 문자열 추출
-    const matches = text.match(I18N_LEAK_REGEX) || [];
-
-    const offenders = matches.filter(t => {
-      const clean = t.trim();
-
-      // 1) 파일명(.exe/.dll/.sys/.bin/.ixd/.xlsx/.xls/.xlsm/.csv, 이름 안에 . 포함)
-      if (FILE_NAME_REGEX.test(clean)) return false;
-
-      // 2) AMD INF 계열 (...inf_amd64_...)
-      if (clean.toLowerCase().includes(AMD_INF_FRAGMENT)) return false;
-
-      // 3) NvContainer / NVDisplay.Container 계열
-      if (NVCONTAINER_REGEX.test(clean)) return false;
-
-      // 4) 악성코드 진단명 (Backdoor.*, Trojan.*, Variant.Applicat*)
-      if (MALWARE_NAME_REGEX.test(clean)) return false;
-
-      // 5) IPv4 주소
-      if (IPV4_REGEX.test(clean)) return false;
-
-      // 6) 숫자+점만
-      if (NUM_DOTS_ONLY.test(clean)) return false;
-
-      // 7) 너무 짧으면 노이즈로 간주
-      if (clean.length < 12) return false;
-
-      // 8) UUID.zip 형태 (예: 3a79e653-2943-4a2b-a08f-15871efcaba7.zip)
-      if (UUID_ZIP_REGEX.test(clean)) return false;     // UUID.zip 파일
-
-      // 9) 사용자명.inca 형태 (예: euncheol.inca)
-      if (USER_INCA_REGEX.test(clean)) return false;    // user.inca 파일
-
-      // 10) 2025-11-17.1 같은 날짜 + 버전
-      if (DATE_VERSION_REGEX.test(clean)) return false; 
-
-      // 11) EDGEMITMP_B46D6.tmp 같은 .tmp 확장자
-      if (TMP_FILE_REGEX.test(clean)) return false;
-
-
-      return true;
+    getTable().then(($t) => {
+      if ($t.find('.ant-spin-spinning').length) {
+        getTable().find('.ant-spin-spinning', { timeout }).should('not.exist');
+      }
     });
 
-    if (offenders.length > 0) {
+    getTable().then(($table) => {
+      const values = [...$table.find(cellSelector)]
+        .map((el) => (el.innerText || '').trim())
+        .filter((v) => v && v !== '-');
+      if (!values.length) {
+        cy.log(`${label}: 표시된 데이터가 없어 검색 테스트를 건너뜁니다.`);
+        return;
+      }
+      const picked = pickTransform(Cypress._.sample(values));
+      expect(picked, `랜덤 선택된 ${label}`).to.be.a('string').and.not.be.empty;
 
-      // 테스트 파일 종료 후 일괄 출력할 수 있도록 PUSH
-      languagePackIssues.push({
-        page: `[${pageName}]`,
-        offenders
+      cy.get(dropdownSelector).click();
+      cy.get(inputSelector).should('be.visible').clear().type(picked);
+      cy.get(submitSelector, { timeout }).filter(':visible').first().click();
+      cy.wait(waitMs);
+
+      getTable().then(($t2) => {
+        const texts = [...$t2.find(cellSelector)].map((el) => el.innerText.trim()).filter(Boolean);
+        if (!texts.length) {
+          cy.log(`검색 후 ${label} 결과가 없습니다.`);
+          return;
+        }
+        texts.forEach((text) => {
+          expect(text, `${label} "${text}" 이(가) 검색어 "${picked}" 을(를) 포함`).to.include(picked);
+        });
       });
-
-      // 로그 출력 (테스트는 실패)
-      Cypress.log({
-        name: `[${pageName}]`,
-        message: `❌❌❌ 언어팩 처리 누락 발견 — ${offenders.length}건\n` +
-          offenders.map(o => `- ${o}`).join("\n"),
-        consoleProps: () => ({
-          count: offenders.length,
-          offenders
-        })
-      });
-
-      // ===테스트 실패 발생 ===
-      //throw new Error(`언어팩 처리 누락 ${offenders.length}건 발견 : ${offenders.join(', ')}`);
-    }
-
+    });
   });
 });
 
-Cypress.Commands.add('getLanguagePackIssues', () => {
-  return languagePackIssues;
+// 입력값 유효성 검증
+Cypress.Commands.add('validateInputField', ({
+  inputSelector, value = '', clickSelector, expectedMessage, shouldExist = true,
+}) => {
+  cy.get(inputSelector).filter(':visible').first().should('exist').click({ force: true }).clear();
+
+  if (value !== '') {
+    cy.get(inputSelector).type(value, { force: true }).blur({ force: true }); // blur로 검증 트리거
+  } else {
+    cy.get(inputSelector).type('a', { force: true }).clear().blur({ force: true });
+  }
+
+  if (clickSelector) {
+    cy.get('body').then(($body) => {
+      const $btn = $body.find(clickSelector).filter(':visible').first();
+      if ($btn.length && !$btn.is(':disabled') && !$btn.hasClass('ant-btn-disabled')) {
+        cy.wrap($btn).click({ force: true });
+      }
+    });
+  }
+
+  if (expectedMessage) {
+    const messages = Array.isArray(expectedMessage) ? expectedMessage : [expectedMessage];
+
+    // .should() : 메시지가 렌더될 때까지 자동 재시도
+    cy.get(inputSelector).filter(':visible').first()
+      .closest('.ant-form-item')
+      .should(($item) => {
+        const text = $item.text();
+        const found = messages.some((msg) => text.includes(msg));
+        expect(
+          found,
+          `value="${value}" / expectedMessages=[${messages.join(' | ')}]`
+        ).to.equal(shouldExist);
+      });
+  }
 });
 
-//
-//
-// -- This is a child command --
-// Cypress.Commands.add('drag', { prevSubject: 'element'}, (subject, options) => { ... })
-//
-//
-// -- This is a dual command --
-// Cypress.Commands.add('dismiss', { prevSubject: 'optional'}, (subject, options) => { ... })
-//
-//
-// -- This will overwrite an existing command --
-// Cypress.Commands.overwrite('visit', (originalFn, url, options) => { ... })
+// =====================================================================
+// 컨텍스트 메뉴 공용 동작
+// =====================================================================
+const DEFAULT_CONTEXT_CELL = '.ant-table-body tr:nth-child(2) td:nth-child(6)';
+
+// 우클릭 → 서브메뉴 항목 클릭 → 언어팩 검사 → 팝업 닫기
+Cypress.Commands.add('runContextMenuAction', (itemIndex, pageDesc, options = {}) => {
+  const {
+    cellSelector = DEFAULT_CONTEXT_CELL,
+    menuItemSelector = '.react-contexify__submenu .react-contexify__item',
+    needLeftClick = false,
+    closeSelector = '.ant-modal-close-x:visible',
+    waitBeforeMs = 2000,
+  } = options;
+
+  cy.wait(waitBeforeMs);
+  cy.get('body').then(($body) => {
+    if (!$body.find(cellSelector).length) {
+      cy.log('대상 셀 없음 → 컨텍스트 메뉴 테스트 스킵');
+      return;
+    }
+    if (needLeftClick) cy.get(cellSelector).click({ force: true });
+    cy.get(cellSelector).rightclick({ force: true });
+    cy.wait(500);
+    cy.get(menuItemSelector).eq(itemIndex).click({ force: true });
+    cy.wait(1000);
+    cy.languagePack(pageDesc);
+    if (closeSelector) cy.get(closeSelector).first().click({ force: true });
+  });
+});
+
+// 우클릭 → 1depth 메뉴 항목 클릭 → 언어팩 검사 → confirm 취소
+Cypress.Commands.add('runConfirmContextMenuAction', (itemSelector, pageDesc, options = {}) => {
+  const {
+    cellSelector = DEFAULT_CONTEXT_CELL,
+    needLeftClick = true,
+    confirmSelector = '.ant-modal-confirm-btns > .ant-btn-default',
+  } = options;
+
+  cy.get('body').then(($body) => {
+    if (!$body.find(cellSelector).length) {
+      cy.log('대상 셀 없음 → 컨텍스트 메뉴 테스트 스킵');
+      return;
+    }
+    if (needLeftClick) cy.get(cellSelector).click({ force: true });
+    cy.get(cellSelector).rightclick({ force: true });
+    cy.get(itemSelector).click({ force: true });
+    cy.wait(1000);
+    cy.languagePack(pageDesc);
+    cy.get(confirmSelector).click({ force: true });
+  });
+});
