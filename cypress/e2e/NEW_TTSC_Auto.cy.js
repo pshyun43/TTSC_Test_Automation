@@ -1,22 +1,30 @@
-// ===== 실행 모드 (TTS / TTSC) =====
-// ▼▼▼ 여기 한 줄만 바꿔서 모드 전환 ('TTS' 또는 'TTSC') — npx --env 옵션 불필요 ▼▼▼
-const MODE = 'TTS';   // ← TTS로 돌리려면 'TTS'로 변경
+// ===== 실행 모드 (TTS / TTSC / TTSC_STG) =====
+// ▼▼▼ 여기 한 줄만 바꿔서 모드 전환 — npx --env 옵션 불필요 ▼▼▼
+const MODE = 'TTS';   // 'TTS' | 'TTSC'(운영) | 'TTSC_STG'(스테이징)
 // ▲▲▲
+
+// 모드별 접속 커맨드/계정 설정 — TTSC와 TTSC_STG는 접속 대상만 다르고 기능은 동일
+const MODE_CONFIG = {
+  TTS: { loginCommand: 'loginTTS', id: 'admin01', password: '!Incasys0' },
+  TTSC: { loginCommand: 'loginTTSC', id: 'pshyun43@inca.co.kr', password: '!Incasys1' },
+  TTSC_STG: { loginCommand: 'loginTTSC_STG', id: 'pshyun43@inca.co.kr', password: '!Incasys0' },
+};
+if (!MODE_CONFIG[MODE]) {
+  throw new Error(`알 수 없는 MODE: "${MODE}" — 'TTS' | 'TTSC' | 'TTSC_STG' 중 하나여야 합니다.`);
+}
+
 const isTTS = MODE === 'TTS';
-const isTTSC = !isTTS;
+const isTTSC = !isTTS; // TTSC와 TTSC_STG는 동일 기능 (둘 다 TTSC 계열로 동작)
 
 describe(`${MODE} E2E 자동화 테스트`, () => {
 
   // 모드별 로그인 (정상 계정)
   const loginByMode = (options) =>
-    isTTS
-      ? cy.loginTTS('admin01', '!Incasys0', options)
-      : cy.loginTTSC_STG('pshyun43@inca.co.kr', '!Incasys0', options);
+    cy[MODE_CONFIG[MODE].loginCommand](MODE_CONFIG[MODE].id, MODE_CONFIG[MODE].password, options);
   // 잘못된/특정 자격증명 로그인 (1-1~1-3 검증용)
   // 로그인 실패 검증 테스트는 { expectSuccess: false } 를 넘겨야
   // "로그인 완료 대기(로그인 페이지 이탈)"를 건너뛴다
-  const loginAs = (id, pw, options) =>
-    (isTTS ? cy.loginTTS(id, pw, options) : cy.loginTTSC_STG(id, pw, options));
+  const loginAs = (id, pw, options) => cy[MODE_CONFIG[MODE].loginCommand](id, pw, options);
   // 모드 전용 테스트 (해당 모드 아니면 skip)
   const itTTS = isTTS ? it : it.skip;
   const itTTSC = isTTSC ? it : it.skip;
@@ -72,9 +80,9 @@ describe(`${MODE} E2E 자동화 테스트`, () => {
   describe('2) 대시보드 - 공통', () => {
     beforeEach(() => {
       cy.viewport(1440, 900);
+      loginByMode({ useSession: true });
     });
     it('2-1) 에이전트 대시보드 진입 후 언어팩을 확인한다', () => {
-      loginByMode({ useSession: true });
       cy.document().then((doc) => {
         const text = doc.body.innerText;
         Cypress.log({
@@ -186,8 +194,8 @@ describe(`${MODE} E2E 자동화 테스트`, () => {
 
   describe('3) 대시보드 - 에이전트', () => {
     beforeEach(() => {
-      //loginByMode()
       cy.viewport(1440, 900);
+      loginByMode({ useSession: true });
       cy.languagePack('대시보드 > 에이전트');
       cy.wait(1000);
     });
@@ -337,6 +345,7 @@ describe(`${MODE} E2E 자동화 테스트`, () => {
   describe('4) 대시보드 - 엔드포인트', () => {
     beforeEach(() => {
       cy.viewport(1440, 900);
+      loginByMode({ useSession: true });
       cy.get('[style="opacity: 1; order: 1;"] > .ant-menu-title-content > a').click();
       cy.wait(1000);
     });
@@ -504,6 +513,7 @@ describe(`${MODE} E2E 자동화 테스트`, () => {
   describe('5) 대시보드 - 매체제어', () => {
     beforeEach(() => {
       cy.viewport(1440, 900);
+      loginByMode({ useSession: true });
       cy.get('[style="opacity: 1; order: 2;"] > .ant-menu-title-content > a').click();
       cy.wait(1000);
     });
@@ -671,6 +681,7 @@ describe(`${MODE} E2E 자동화 테스트`, () => {
   describe('6) 대시보드 - 보안USB', () => {
     beforeEach(() => {
       cy.viewport(1440, 900);
+      loginByMode({ useSession: true });
       cy.get('[style="opacity: 1; order: 3;"] > .ant-menu-title-content > a').click();
       cy.wait(1000);
     });
@@ -765,7 +776,7 @@ describe(`${MODE} E2E 자동화 테스트`, () => {
   describe('7) 현황 - 공통', () => {
     beforeEach(() => {
       cy.viewport(1440, 900);
-      loginByMode({ useSession: true }); // 최초 1회만 실제 로그인, 이후 세션 복원
+      loginByMode({ useSession: true });
       cy.chooseVisit('/organization/agentnow');
       cy.wait(2000);
     });
