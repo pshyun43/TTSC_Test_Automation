@@ -102,11 +102,16 @@ const login = (envKey, username, password, options = {}) => {
     cy.session(['login', envKey, username], performLogin, {
       cacheAcrossSpecs: true,
       validate: () => {
-        // 복원한 세션이 실제로 유효한지 확인 — 로그인 화면으로 리다이렉트되면
-        // cy.session이 setup(실제 로그인)을 자동으로 다시 수행한다.
-        // 러너 로그의 session 상태로 판별 가능: (restored)=캐시 사용, (recreated)=재로그인
+        // 복원한 세션이 실제로 유효한지 확인 — 무효면 cy.session이 setup(실제 로그인)을
+        // 자동으로 다시 수행한다. (러너 로그: (restored)=캐시 사용, (recreated)=재로그인)
+        //
+        // 주의: 이 앱은 루트(/) 경로에서도 로그인 화면을 렌더링하므로 pathname 검사로는
+        // 판별 불가 — 실제 렌더 결과(로그인 폼 vs 인증 후 헤더)로 판단한다.
         cy.visit(baseUrl);
-        cy.location('pathname', { timeout: 15000 }).should('not.include', LOGIN_PATH);
+        // 로그인 폼(#user_id) 또는 인증 후 헤더 로고 중 하나가 렌더될 때까지 대기
+        cy.get('#user_id, .ant-pro-global-header-logo', { timeout: 15000 }).should('exist');
+        // 로그인 폼이 보이면 세션 무효 → validate 실패 → 재로그인
+        cy.get('#user_id', { timeout: 1000 }).should('not.exist');
       },
     });
     return;
