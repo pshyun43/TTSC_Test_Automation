@@ -37,7 +37,10 @@ const ADMIN = {
   password: Cypress.env('adminPassword') || '!Incasys0',
 };
 
+const LOGIN_PATH = '/user/login';
+
 let baseUrl = null;
+let lastLogin = null; // chooseVisit에서 세션 끊김 감지 시 자동 재로그인에 사용
 
 // 값이 있으면 입력, 없으면(undefined/'') 필드 클리어만 수행
 const typeOrClear = (selector, value) => {
@@ -49,33 +52,69 @@ const typeOrClear = (selector, value) => {
 };
 
 // 공통 로그인 절차 — 환경 키로 접속 대상만 바꿔서 재사용
-const login = (envKey, username, password, { waitBeforeSubmitMs = 0 } = {}) => {
+// expectSuccess(기본: 계정/비밀번호 둘 다 입력된 경우 true)면 로그인 페이지를
+// 벗어날 때까지 대기 — 토큰 발급 전에 다음 방문이 실행되어 로그인 화면으로
+// 튕기는 레이스를 차단한다. 로그인 실패를 검증하는 네거티브 테스트는
+// { expectSuccess: false } 를 넘기면 된다.
+const login = (envKey, username, password, options = {}) => {
+  const {
+    waitBeforeSubmitMs = 0,
+    expectSuccess = Boolean(username && password),
+    timeout = 20000,
+  } = options;
+
   baseUrl = ENVIRONMENTS[envKey];
 
   cy.viewport(1440, 900);
   cy.clearCookies();
   cy.clearLocalStorage();
-  cy.visit(`${baseUrl}/user/login`);
+  cy.visit(`${baseUrl}${LOGIN_PATH}`);
 
   typeOrClear('#user_id', username);
   typeOrClear('#password', password);
 
   if (waitBeforeSubmitMs) cy.wait(waitBeforeSubmitMs);
   cy.get('.ant-btn').click(); // 로그인 버튼 클릭
+
+  if (expectSuccess) {
+    lastLogin = { envKey, username, password, options };
+    // 로그인 처리(토큰 발급 + 리다이렉트)가 끝난 뒤에야 다음 명령 진행
+    cy.location('pathname', { timeout }).should('not.include', LOGIN_PATH);
+  }
 };
 
 // 로그인 동작 재사용 (TTS / TTSC / TTSC_STG)
-Cypress.Commands.add('loginTTS', (username, password) => login('TTS', username, password));
-Cypress.Commands.add('loginTTSC', (username, password) => login('TTSC', username, password));
-Cypress.Commands.add('loginTTSC_STG', (username, password) =>
-  login('TTSC_STG', username, password, { waitBeforeSubmitMs: 1000 }));
+Cypress.Commands.add('loginTTS', (username, password, options) => login('TTS', username, password, options));
+Cypress.Commands.add('loginTTSC', (username, password, options) => login('TTSC', username, password, options));
+Cypress.Commands.add('loginTTSC_STG', (username, password, options) =>
+  login('TTSC_STG', username, password, { waitBeforeSubmitMs: 1000, ...options }));
 
-// 마지막 로그인 환경 기준 상대경로 이동
-Cypress.Commands.add('chooseVisit', (path) => {
+// 방문 후 인증 확인(user/info) 결과에 따른 리다이렉트까지 기다렸다가,
+// 로그인 화면으로 튕긴 경우(세션 만료/중복 로그인 킥) 재로그인 후 재시도
+const visitWithAuthRetry = (path, attemptsLeft) => {
+  cy.visit(`${baseUrl}${path}`);
+  cy.wait(1000); // 앱이 인증 확인 후 로그인 화면으로 리다이렉트할 시간 확보
+  cy.location('pathname', { log: false }).then((pathname) => {
+    if (!pathname.includes(LOGIN_PATH)) return; // 정상 진입
+
+    if (!lastLogin || attemptsLeft <= 0) {
+      throw new Error(
+        `"${path}" 진입 실패 — 로그인 화면으로 리다이렉트됨 (세션 만료/중복 로그인 추정)`
+      );
+    }
+    cy.log(`⚠ 세션 끊김 감지 → 재로그인 후 "${path}" 재방문 (남은 시도 ${attemptsLeft}회)`);
+    login(lastLogin.envKey, lastLogin.username, lastLogin.password, lastLogin.options);
+    visitWithAuthRetry(path, attemptsLeft - 1);
+  });
+};
+
+// 마지막 로그인 환경 기준 상대경로 이동 (세션 끊김 시 자동 재로그인)
+Cypress.Commands.add('chooseVisit', (path, options = {}) => {
+  const { retries = 2 } = options;
   if (!baseUrl) {
     throw new Error('baseUrl 미설정 — chooseVisit 전에 로그인 명령(loginTTS/loginTTSC/loginTTSC_STG)이 실행되어야 합니다.');
   }
-  cy.visit(`${baseUrl}${path}`);
+  visitWithAuthRetry(path, retries);
 });
 
 // cy.session 기반 관리자 로그인 (동일 스펙 내 반복 로그인 생략)
