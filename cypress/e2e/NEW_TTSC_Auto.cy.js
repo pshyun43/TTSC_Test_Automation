@@ -2139,12 +2139,23 @@ describe(`${MODE} E2E 자동화 테스트`, () => {
         submitSelector: '.ant-pro-core-dropdown-footer > .ant-btn-primary > span',
       });
 
-      cy.get('.no-height > .ant-card-body > .ant-pro-table > :nth-child(1) > .ant-pro-card-body > .ant-pro-table-list-toolbar > .ant-pro-table-list-toolbar-container > .ant-pro-table-list-toolbar-right > [style="display: flex; align-items: center; gap: 8px;"] > div > .ant-btn-default').click();
+      const exportFileAddBtn =
+        '.no-height > .ant-card-body > .ant-pro-table > :nth-child(1) > .ant-pro-card-body > .ant-pro-table-list-toolbar > .ant-pro-table-list-toolbar-container > .ant-pro-table-list-toolbar-right > [style="display: flex; align-items: center; gap: 8px;"] > div > .ant-btn-default';
+      cy.get(exportFileAddBtn).click();
       cy.wait(1000);
       cy.languagePack('정책 > 보안 USB > 반출파일 저장 설정 > 추가');
-      cy.get('.ant-form-item-control-input-content > .ant-input-affix-wrapper > #fileExtension').clear().type(`TestAuto${Cypress._.random(1000, 9999)}`); // 확장자명은 공백 없는 형식
+      const extensionName = `TestAuto${Cypress._.random(1000, 9999)}`; // 삭제 시 행 탐색에 사용
+      cy.get('.ant-form-item-control-input-content > .ant-input-affix-wrapper > #fileExtension').clear().type(extensionName); // 확장자명은 공백 없는 형식
       cy.get('.ant-modal-footer > div > .ant-btn').click();
       savePolicyAndExpectSuccess();
+
+      // 앞의 확장자명 검색 필터가 걸려 있어 새 항목이 안 보일 수 있으므로
+      // 새로고침으로 필터를 해제한 뒤 테스트로 추가한 항목 삭제
+      cy.reload();
+      cy.wait(2000);
+      deleteItemAndSavePolicy(extensionName, {
+        deleteBtnSelector: toDeleteBtnSelector(exportFileAddBtn),
+      });
     });
 
     it('20-5) 반출파일 조건 설정 페이지 및 민감정보 검출 대상 커스텀 설정 항목 저장 동작 확인', () => {
