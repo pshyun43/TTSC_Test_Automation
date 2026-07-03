@@ -1654,6 +1654,38 @@ describe(`${MODE} E2E 자동화 테스트`, () => {
     savePolicyAndExpectSuccess();
   };
 
+  // 반입 기준 팝업(반출입 설정/자산관리 일반 설정 공용):
+  // 트리거 클릭 → IP 입력 → 확인(목록에 추가) → 적용 → 정책 저장 후,
+  // 팝업을 다시 열어 추가한 항목을 체크 → 제거 → 적용 → 정책 저장 (원상 복구)
+  const IMPORT_RULE_ADD_BTN = '[style="padding-left: 4px; padding-right: 4px;"] > .ant-btn-primary';
+  const IMPORT_RULE_REMOVE_BTN = '[style="padding-left: 4px; padding-right: 4px;"] > .ant-btn-default';
+  const IMPORT_RULE_APPLY_BTN = '.ant-form-item-control-input-content > .ant-btn';
+  const fillImportRuleAndSave = (triggerSelector, desc, { withSecondIp = false } = {}) => {
+    const ip = randomIp(); // 삭제 시 행 탐색에 사용
+
+    // 추가 → 적용 → 정책 저장
+    cy.get(triggerSelector).click();
+    cy.wait(1000);
+    cy.languagePack(desc);
+    cy.get('#ip').clear().type(ip);
+    if (withSecondIp) cy.get('#ip2').clear().type(randomIp());
+    cy.get(IMPORT_RULE_ADD_BTN).click();
+    cy.get(IMPORT_RULE_APPLY_BTN).click();
+    savePolicyAndExpectSuccess();
+
+    // 팝업 다시 열어 추가한 항목 삭제 → 적용 → 정책 저장
+    cy.wait(1000);
+    cy.get(triggerSelector).click();
+    cy.wait(1000);
+    cy.contains('tr.ant-table-row', ip, { timeout: 10000 })
+      .find('.ant-checkbox-input')
+      .check({ force: true });
+    cy.get(IMPORT_RULE_REMOVE_BTN).click();
+    cy.contains('tr.ant-table-row', ip).should('not.exist');
+    cy.get(IMPORT_RULE_APPLY_BTN).click();
+    savePolicyAndExpectSuccess();
+  };
+
   // 추가 팝업 열기 → 언어팩 → 닫기 (저장 없이)
   const openAddModalAndClose = (addBtnSelector, desc, { useFirst = false } = {}) => {
     (useFirst ? cy.get(addBtnSelector).first() : cy.get(addBtnSelector)).click();
@@ -2112,18 +2144,7 @@ describe(`${MODE} E2E 자동화 테스트`, () => {
     it('20-3) 반출입 설정 페이지 및 반입 기준 IP Address/반입 기준 PING 항목 저장 동작 확인', () => {
       clickTreeAndCheck(':nth-child(5) > .ant-tree-node-content-wrapper > .ant-tree-title', '정책 > 보안 USB > 반출 설정');
 
-      // 반입 기준 팝업: 트리거 클릭 → IP 입력 → 확인 → 적용 → 성공 (두 케이스 공통)
-      const fillImportRuleAndSave = (triggerSelector, desc, { withSecondIp = false } = {}) => {
-        cy.get(triggerSelector).click();
-        cy.wait(1000);
-        cy.languagePack(desc);
-        cy.get('#ip').clear().type(randomIp());
-        if (withSecondIp) cy.get('#ip2').clear().type(randomIp());
-        cy.get('[style="padding-left: 4px; padding-right: 4px;"] > .ant-btn-primary').click();
-        cy.get('.ant-form-item-control-input-content > .ant-btn').click();
-        savePolicyAndExpectSuccess();
-      };
-
+      // 공용 헬퍼 fillImportRuleAndSave: 추가 → 저장 확인 → 추가한 항목 삭제까지 수행
       fillImportRuleAndSave(':nth-child(2) > .take_out_body_area > .ant-btn', '정책 > 보안 USB > 반출 설정 > 반입 기준 IP Address 팝업', { withSecondIp: true });
       fillImportRuleAndSave(':nth-child(3) > .take_out_body_area > .ant-btn', '정책 > 보안 USB > 반출 설정 > 반입 기준 PING');
     });
@@ -2253,18 +2274,7 @@ describe(`${MODE} E2E 자동화 테스트`, () => {
       it('22-1) 일반 설정 페이지 확인', () => {
         cy.languagePack('정책 > 자산관리 > 일반 설정');
 
-        // 반입 기준 팝업: 트리거 클릭 → IP 입력 → 확인 → 적용 → 성공 (두 케이스 공통)
-        const fillImportRuleAndSave = (triggerSelector, desc, { withSecondIp = false } = {}) => {
-          cy.get(triggerSelector).click();
-          cy.wait(1000);
-          cy.languagePack(desc);
-          cy.get('#ip').clear().type(randomIp());
-          if (withSecondIp) cy.get('#ip2').clear().type(randomIp());
-          cy.get('[style="padding-left: 4px; padding-right: 4px;"] > .ant-btn-primary').click();
-          cy.get('.ant-form-item-control-input-content > .ant-btn').click();
-          savePolicyAndExpectSuccess();
-        };
-
+        // 공용 헬퍼 fillImportRuleAndSave: 추가 → 저장 확인 → 추가한 항목 삭제까지 수행
         fillImportRuleAndSave(':nth-child(2) > .take_out_body_area > .ant-btn', '정책 > 자산관리 > 사외 정책 관리 > 반입 기준 IP Address 팝업', { withSecondIp: true });
         fillImportRuleAndSave(':nth-child(3) > .take_out_body_area > .ant-btn', '정책 > 자산관리 > 사외 정책 관리 > 반입 기준 PING');
       });
