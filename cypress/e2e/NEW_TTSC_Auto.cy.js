@@ -1622,6 +1622,41 @@ describe(`${MODE} E2E 자동화 테스트`, () => {
       .click({ force: true });
   };
 
+  // 테스트로 추가한 항목 삭제: 이름으로 행을 찾아 체크 → 삭제 버튼 → confirm → 정책 적용
+  const DELETE_BTN_TEXT = /삭제|Delete|削除|删除/;
+  const deleteItemAndSavePolicy = (name) => {
+    // 이름이 포함된 행의 선택 체크박스 체크 (첫 번째 셀 = ant-table-selection-column)
+    cy.contains('tr.ant-table-row', name, { timeout: 10000 })
+      .find('.ant-checkbox-input')
+      .check({ force: true });
+
+    // 같은 테이블(ProTable) 툴바의 삭제 버튼을 텍스트로 탐색 (언어 무관)
+    cy.contains('tr.ant-table-row', name)
+      .closest('.ant-pro-table')
+      .then(($table) => {
+        const $btn = $table
+          .find('button:visible')
+          .filter((i, el) => DELETE_BTN_TEXT.test(el.innerText));
+        if ($btn.length) {
+          cy.wrap($btn.first()).click({ force: true });
+        } else {
+          // 삭제 버튼이 ProTable 밖에 있는 페이지 대비: 화면 전체에서 탐색
+          cy.contains('button', DELETE_BTN_TEXT).filter(':visible').first().click({ force: true });
+        }
+      });
+
+    // 삭제 확인 confirm이 뜨는 페이지면 확인 클릭
+    cy.wait(500);
+    cy.get('body').then(($body) => {
+      const $confirm = $body.find('.ant-modal-confirm-btns .ant-btn-primary:visible');
+      if ($confirm.length) cy.wrap($confirm.first()).click();
+    });
+
+    // 행이 실제로 사라졌는지 확인 후 정책 적용
+    cy.contains('tr.ant-table-row', name).should('not.exist');
+    savePolicyAndExpectSuccess();
+  };
+
   // 추가 팝업 열기 → 언어팩 → 닫기 (저장 없이)
   const openAddModalAndClose = (addBtnSelector, desc, { useFirst = false } = {}) => {
     (useFirst ? cy.get(addBtnSelector).first() : cy.get(addBtnSelector)).click();
@@ -1631,13 +1666,20 @@ describe(`${MODE} E2E 자동화 테스트`, () => {
   };
 
   // 추가 팝업 열기 → 언어팩 → 필드 입력(fill 콜백) → 모달 저장 → 정책 적용 → 성공 확인
-  const addItemAndSavePolicy = ({ addBtnSelector, desc, fill, useFirst = false }) => {
+  // cleanup: true 면 저장 성공 확인 후 방금 추가한 항목을 삭제하고 다시 정책 적용
+  //          (fill 콜백이 name 을 화면에 표시되는 이름 필드에 입력하는 경우에만 사용 가능)
+  const addItemAndSavePolicy = ({ addBtnSelector, desc, fill, useFirst = false, cleanup = false }) => {
+    const name = randomName();
     (useFirst ? cy.get(addBtnSelector).first() : cy.get(addBtnSelector)).click();
     cy.wait(1000);
     if (desc) cy.languagePack(desc);
-    if (fill) fill(randomName());
+    if (fill) fill(name);
     cy.get('.ant-modal-footer > div > .ant-btn').click();
     savePolicyAndExpectSuccess();
+    if (cleanup) {
+      cy.wait(1000); // 저장 성공 메시지/테이블 갱신 정착 대기
+      deleteItemAndSavePolicy(name);
+    }
   };
 
   // 모달의 가상 드라이브 명 select에서 테이블에 없는(미사용) 드라이브 선택
@@ -1721,6 +1763,7 @@ describe(`${MODE} E2E 자동화 테스트`, () => {
         addBtnSelector: '[style="display: flex; align-items: center; gap: 8px;"] > div > .ant-btn-default',
         desc: '정책 > 에이전트 > 업데이트 설정 > 추가 팝업',
         fill: (name) => cy.get('#reserve_update_name').clear().type(name),
+        cleanup: true, // 저장 확인 후 테스트로 추가한 항목 삭제
       });
     });
 
