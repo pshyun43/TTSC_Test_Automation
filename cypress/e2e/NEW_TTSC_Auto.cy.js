@@ -1683,9 +1683,12 @@ describe(`${MODE} E2E 자동화 테스트`, () => {
   };
 
   // 모달의 가상 드라이브 명 select에서 테이블에 없는(미사용) 드라이브 선택
-  // 선택한 드라이브 문자("D:" 등)는 lastSelectedDrive에 기록 → 이름 입력이 없는
-  // 드라이브 항목을 추가 후 삭제할 때 행 탐색 텍스트로 사용
+  // 선택한 드라이브 문자('D' 등)는 lastSelectedDrive에 기록 → 이름 입력이 없는
+  // 드라이브 항목을 추가 후 삭제할 때 행 탐색에 사용
   let lastSelectedDrive = null;
+  // 테이블의 드라이브 라벨은 "( B : )"처럼 공백이 섞여 렌더될 수 있어
+  // 문자열 대신 공백 허용 정규식으로 행을 탐색한다
+  const driveRowRegex = (letter) => new RegExp(`\\(\\s*${letter}\\s*:\\s*\\)`);
   const selectUnusedDrive = () => {
     cy.get('body').then(($body) => {
       const used = [...$body.find('.ant-table-row a.ant-typography')]
@@ -1702,7 +1705,7 @@ describe(`${MODE} E2E 자동화 테스트`, () => {
         .first()
         .then(($opt) => {
           const title = ($opt.attr('title') || $opt.text()).replace(/\s/g, '');
-          lastSelectedDrive = (title.match(/[A-Z]:/) || [null])[0];
+          lastSelectedDrive = (title.match(/([A-Z]):/) || [])[1] || null;
           cy.wrap($opt).click();
         });
     });
@@ -1906,8 +1909,10 @@ describe(`${MODE} E2E 자동화 테스트`, () => {
         },
       });
       // 드라이브 항목은 이름 입력이 없어 cleanup 옵션 대신
-      // selectUnusedDrive가 기록한 드라이브 문자("D:" 등)로 행을 찾아 삭제
-      cy.then(() => deleteItemAndSavePolicy(lastSelectedDrive, {
+      // selectUnusedDrive가 기록한 드라이브 문자로 행을 찾아 삭제
+      // (라벨에 공백이 섞여 렌더될 수 있어 공백 허용 정규식 사용)
+      cy.wait(1000); // 저장 성공 후 테이블 갱신 정착 대기
+      cy.then(() => deleteItemAndSavePolicy(driveRowRegex(lastSelectedDrive), {
         deleteBtnSelector: toDeleteBtnSelector(mbrDriveAddBtn),
       }));
       addItemAndSavePolicy({
