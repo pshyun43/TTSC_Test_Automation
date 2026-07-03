@@ -2150,9 +2150,13 @@ describe(`${MODE} E2E 자동화 테스트`, () => {
       savePolicyAndExpectSuccess();
 
       // 앞의 확장자명 검색 필터가 걸려 있어 새 항목이 안 보일 수 있으므로
-      // 새로고침으로 필터를 해제한 뒤 테스트로 추가한 항목 삭제
+      // 새로고침으로 필터를 해제한 뒤 테스트로 추가한 항목 삭제.
+      // 새로고침 시 트리 선택이 '일반 설정'으로 초기화되므로
+      // 반출파일 저장 설정 노드를 다시 클릭해 복귀해야 함
       cy.reload();
       cy.wait(2000);
+      cy.get(':nth-child(6) > .ant-tree-node-content-wrapper > .ant-tree-title').click();
+      cy.wait(1000);
       deleteItemAndSavePolicy(extensionName, {
         deleteBtnSelector: toDeleteBtnSelector(exportFileAddBtn),
       });
@@ -2295,9 +2299,13 @@ describe(`${MODE} E2E 자동화 테스트`, () => {
         savePolicyAndExpectSuccess();
 
         // 앞의 프로그램 명 검색 필터가 걸려 있어 새 항목이 안 보일 수 있으므로
-        // 새로고침으로 필터를 해제한 뒤 테스트로 추가한 항목 삭제
+        // 새로고침으로 필터를 해제한 뒤 테스트로 추가한 항목 삭제.
+        // 새로고침 시 트리가 접히고 선택이 초기화되므로 다시 펼쳐서 노드 클릭
         cy.reload();
         cy.wait(2000);
+        expandTreeNodes(3);
+        cy.get(':nth-child(6) > .ant-tree-node-content-wrapper > .ant-tree-title').click();
+        cy.wait(1000);
         deleteItemAndSavePolicy(programName);
       });
     });
