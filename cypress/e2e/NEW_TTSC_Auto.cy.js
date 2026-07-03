@@ -1632,7 +1632,19 @@ describe(`${MODE} E2E 자동화 테스트`, () => {
       .find('.ant-checkbox-input')
       .check({ force: true });
 
-    cy.get(deleteBtnSelector).filter(':visible').first().click({ force: true });
+    // 삭제 버튼은 대상 행이 속한 ProTable 안에서 탐색 —
+    // 한 페이지에 테이블이 2개인 경우(17-7/17-8/17-9 등) 다른 테이블의
+    // 삭제 버튼을 누르는 것을 방지
+    cy.contains('tr.ant-table-row', name)
+      .closest('.ant-pro-table')
+      .then(($table) => {
+        const $btn = $table.find(deleteBtnSelector).filter(':visible');
+        if ($btn.length) {
+          cy.wrap($btn.first()).click({ force: true });
+        } else {
+          cy.get(deleteBtnSelector).filter(':visible').first().click({ force: true });
+        }
+      });
 
     // 삭제 확인 confirm이 뜨는 페이지면 확인 클릭
     cy.wait(500);
@@ -1672,6 +1684,9 @@ describe(`${MODE} E2E 자동화 테스트`, () => {
   };
 
   // 모달의 가상 드라이브 명 select에서 테이블에 없는(미사용) 드라이브 선택
+  // 선택한 드라이브 문자("D:" 등)는 lastSelectedDrive에 기록 → 이름 입력이 없는
+  // 드라이브 항목을 추가 후 삭제할 때 행 탐색 텍스트로 사용
+  let lastSelectedDrive = null;
   const selectUnusedDrive = () => {
     cy.get('body').then(($body) => {
       const used = [...$body.find('.ant-table-row a.ant-typography')]
@@ -1686,7 +1701,11 @@ describe(`${MODE} E2E 자동화 테스트`, () => {
         })
         .should('have.length.greaterThan', 0)
         .first()
-        .click();
+        .then(($opt) => {
+          const title = ($opt.attr('title') || $opt.text()).replace(/\s/g, '');
+          lastSelectedDrive = (title.match(/[A-Z]:/) || [null])[0];
+          cy.wrap($opt).click();
+        });
     });
   };
 
@@ -1797,6 +1816,7 @@ describe(`${MODE} E2E 자동화 테스트`, () => {
 
           cy.get('.ant-col-md-11 > .ant-input').clear().type(name);
         },
+        cleanup: true, // 저장 확인 후 테스트로 추가한 항목 삭제
       });
     });
 
@@ -1808,6 +1828,7 @@ describe(`${MODE} E2E 자동화 테스트`, () => {
         addBtnSelector: `#scheduled_scan > .ant-card > .ant-card-body > .ant-pro-table > .ant-pro-card > .ant-pro-card-body > ${TOOLBAR_ADD_BTN}`,
         desc: '정책 > 엔드포인트 > 예약 검사 > 추가 팝업',
         fill: (name) => cy.get('#txmedic_schedule_name').clear().type(name),
+        cleanup: true, // 저장 확인 후 테스트로 추가한 항목 삭제
       });
     });
 
@@ -1832,6 +1853,7 @@ describe(`${MODE} E2E 자동화 테스트`, () => {
         addBtnSelector: `:nth-child(2) > .ant-card > .ant-card-body > .ant-pro-table > .ant-pro-card > .ant-pro-card-body > ${TOOLBAR_ADD_BTN}`,
         desc: '정책 > 엔드포인트 > 예외 설정 > 추가 팝업',
         fill: (name) => cy.get('#txmedic_exception_value').clear().type(name),
+        cleanup: true, // 저장 확인 후 테스트로 추가한 항목 삭제
       });
     });
 
@@ -1844,11 +1866,13 @@ describe(`${MODE} E2E 자동화 테스트`, () => {
         desc: '정책 > 스마트보호 > 랜섬웨어 방지 > 보호폴더 추가 팝업',
         useFirst: true,
         fill: (name) => cy.get('#txrsmware_protect_folder_value').clear().type(name),
+        cleanup: true, // 저장 확인 후 테스트로 추가한 항목 삭제
       });
       addItemAndSavePolicy({
         addBtnSelector: `#ransomware_protection > :nth-child(3) > .ant-card-body > :nth-child(7) > .ant-pro-card > .ant-pro-card-body > ${TOOLBAR_ADD_BTN}`,
         desc: '정책 > 스마트보호 > 랜섬웨어 방지 > 예외 프로세스 추가 팝업',
         fill: (name) => cy.get('#txrsmware_allow_proc_value').clear().type(name),
+        cleanup: true, // 저장 확인 후 테스트로 추가한 항목 삭제
       });
     });
 
@@ -1860,11 +1884,13 @@ describe(`${MODE} E2E 자동화 테스트`, () => {
         addBtnSelector: `#apt_protection > :nth-child(3) > .ant-card-body > :nth-child(4) > .ant-pro-card > .ant-pro-card-body > ${TOOLBAR_ADD_BTN}`,
         desc: '정책 > 스마트보호 > 악성 행위기반 방지 > 예외 파일 설정 추가 팝업',
         fill: (name) => cy.get('#txapt_allow_file_value').clear().type(name),
+        cleanup: true, // 저장 확인 후 테스트로 추가한 항목 삭제
       });
       addItemAndSavePolicy({
         addBtnSelector: `#apt_protection > :nth-child(3) > .ant-card-body > :nth-child(7) > .ant-pro-card > .ant-pro-card-body > ${TOOLBAR_ADD_BTN}`,
         desc: '정책 > 스마트보호 > 악성 행위기반 방지 > 예외 프로세스 설정 추가 팝업',
         fill: (name) => cy.get('#txapt_allow_proc_value').clear().type(name),
+        cleanup: true, // 저장 확인 후 테스트로 추가한 항목 삭제
       });
     });
 
@@ -1875,14 +1901,18 @@ describe(`${MODE} E2E 자동화 테스트`, () => {
       addItemAndSavePolicy({
         addBtnSelector: `#mbr_protection > :nth-child(2) > .ant-card-body > .ant-pro-table > .ant-pro-card > .ant-pro-card-body > ${TOOLBAR_ADD_BTN}`,
         desc: '정책 > 스마트보호 > MBR 보호 > 예외 설정 드라이브 추가 팝업',
-        fill: (name) => {
+        fill: () => {
           selectUnusedDrive();
         },
       });
+      // 드라이브 항목은 이름 입력이 없어 cleanup 옵션 대신
+      // selectUnusedDrive가 기록한 드라이브 문자("D:" 등)로 행을 찾아 삭제
+      cy.then(() => deleteItemAndSavePolicy(lastSelectedDrive));
       addItemAndSavePolicy({
         addBtnSelector: `#mbr_protection > :nth-child(3) > .ant-card-body > .ant-pro-table > .ant-pro-card > .ant-pro-card-body > ${TOOLBAR_ADD_BTN}`,
         desc: '정책 > 스마트보호 > MBR 보호 > 예외 설정 프로세스 추가 팝업',
         fill: (name) => cy.get('#txmbr_allow_proc_value').clear().type(name),
+        cleanup: true, // 저장 확인 후 테스트로 추가한 항목 삭제
       });
     });
   });
@@ -1908,6 +1938,7 @@ describe(`${MODE} E2E 자동화 테스트`, () => {
           cy.get('#txnet_ips_rule_localip_start').clear().type(randomIp());
           cy.get('#txnet_ips_rule_remoteip_start').clear().type(randomIp());
         },
+        cleanup: true, // 저장 확인 후 테스트로 추가한 항목 삭제
       });
     });
 
@@ -1917,6 +1948,7 @@ describe(`${MODE} E2E 자동화 테스트`, () => {
         addBtnSelector: `#programAuthentication > .ant-card > .ant-card-body > .ant-pro-table > .ant-pro-card > .ant-pro-card-body > ${TOOLBAR_ADD_BTN}`,
         desc: '정책 > 방화벽 > 프로그램 인증 기능 > 프로그램 인증 추가 팝업',
         fill: (name) => cy.get('#txnet_prog_auth_rule_pathname').clear().type(name),
+        cleanup: true, // 저장 확인 후 테스트로 추가한 항목 삭제
       });
     });
 
@@ -1929,6 +1961,7 @@ describe(`${MODE} E2E 자동화 테스트`, () => {
           cy.get('#txnet_blocksharedfolder_rule_name').clear().type(name);
           cy.get('#txnet_blocksharedfolder_rule_remoteip_start').clear().type(randomIp());
         },
+        cleanup: true, // 저장 확인 후 테스트로 추가한 항목 삭제
       });
       addItemAndSavePolicy({
         addBtnSelector: `:nth-child(5) > .ant-card-body > .ant-pro-table > .ant-pro-card > .ant-pro-card-body > ${TOOLBAR_ADD_BTN}`,
@@ -1937,6 +1970,7 @@ describe(`${MODE} E2E 자동화 테스트`, () => {
           cy.get('#txnet_blocksite_rule_name').clear().type(name);
           cy.get('#txnet_blocksite_rule_hostname').clear().type('www.inca.co.kr'); // ← 마크다운 링크 artifact 정정
         },
+        cleanup: true, // 저장 확인 후 테스트로 추가한 항목 삭제
       });
     });
   });
@@ -1983,6 +2017,7 @@ describe(`${MODE} E2E 자동화 테스트`, () => {
           cy.get('#txmedia_process_name').clear().type(name);
           cy.get('#txmedia_process_remark').clear().type(name);
         },
+        cleanup: true, // 저장 확인 후 테스트로 추가한 항목 삭제
       });
     });
 
@@ -1995,6 +2030,7 @@ describe(`${MODE} E2E 자동화 테스트`, () => {
           cy.get('.ant-col-md-11 > .ant-input').clear().type(name);
           cy.get('#txmedia_log_except_remark').clear().type(name);
         },
+        cleanup: true, // 저장 확인 후 테스트로 추가한 항목 삭제
       });
     });
 
@@ -2008,6 +2044,7 @@ describe(`${MODE} E2E 자동화 테스트`, () => {
           cy.get('#txmedia_hid_keyboard_allow_pid').clear().type(randomCode());
           cy.get('#description').clear().type(name);
         },
+        cleanup: true, // 저장 확인 후 테스트로 추가한 항목 삭제
       });
     });
 
@@ -2020,6 +2057,7 @@ describe(`${MODE} E2E 자동화 테스트`, () => {
           cy.get('#tdrive_path').clear().type(randomIp());
           cy.get('#description').clear().type(name);
         },
+        cleanup: true, // 저장 확인 후 테스트로 추가한 항목 삭제
       });
     });
 
@@ -2032,6 +2070,7 @@ describe(`${MODE} E2E 자동화 테스트`, () => {
           selectUnusedDrive();
           cy.get('#description').clear().type(name);
         },
+        cleanup: true, // 저장 확인 후 테스트로 추가한 항목 삭제
       });
     });
 
@@ -2102,6 +2141,7 @@ describe(`${MODE} E2E 자동화 테스트`, () => {
           cy.get('#title').clear().type(name);
           cy.get('#targetValue').clear().type(name);
         },
+        cleanup: true, // 저장 확인 후 테스트로 추가한 항목 삭제
       });
     });
   });
@@ -2127,6 +2167,7 @@ describe(`${MODE} E2E 자동화 테스트`, () => {
           cy.get('#txshield_protect_path').clear().type(name);
           cy.get('#txshield_protect_desc').clear().type(name);
         },
+        cleanup: true, // 저장 확인 후 테스트로 추가한 항목 삭제
       });
     });
 
@@ -2139,6 +2180,7 @@ describe(`${MODE} E2E 자동화 테스트`, () => {
           cy.get('#txshield_protect_path').clear().type(name);
           cy.get('#txshield_protect_desc').clear().type(name);
         },
+        cleanup: true, // 저장 확인 후 테스트로 추가한 항목 삭제
       });
     });
 
@@ -2151,6 +2193,7 @@ describe(`${MODE} E2E 자동화 테스트`, () => {
           cy.get('#txshield_protect_path').clear().type(name);
           cy.get('#txshield_protect_desc').clear().type(name);
         },
+        cleanup: true, // 저장 확인 후 테스트로 추가한 항목 삭제
       });
     });
 
@@ -2163,6 +2206,7 @@ describe(`${MODE} E2E 자동화 테스트`, () => {
           cy.get('#txshield_allow_path').clear().type(name);
           cy.get('#txshield_allow_desc').clear().type(name);
         },
+        cleanup: true, // 저장 확인 후 테스트로 추가한 항목 삭제
       });
     });
   });
