@@ -1622,29 +1622,25 @@ describe(`${MODE} E2E 자동화 테스트`, () => {
       .click({ force: true });
   };
 
-  // 테스트로 추가한 항목 삭제: 이름으로 행을 찾아 체크 → 삭제 버튼 → confirm → 정책 적용
-  // 삭제 버튼은 추가 버튼(.ant-btn-default)과 같은 툴바 컨테이너의 .ant-btn-primary
+  // 테스트로 추가한 항목 삭제: 이름으로 행을 찾아 체크 → 제거 버튼 → confirm → 정책 적용
+  //
+  // 각 페이지의 제거 버튼은 추가 버튼과 같은 툴바 컨테이너에 있고, 추가 버튼
+  // 셀렉터의 끝(.ant-btn-default)만 .ant-btn-primary 로 바뀐 형태라
+  // toDeleteBtnSelector 로 자동 유도한다. (예외: USB 개별 장치 관리는 .ant-btn-dangerous
+  // → deleteBtnSelector 로 직접 지정)
   const TOOLBAR_DELETE_BTN =
     '[style="display: flex; align-items: center; gap: 8px;"] > div > .ant-btn-primary';
+  const toDeleteBtnSelector = (addBtnSelector) =>
+    addBtnSelector.replace(/\.ant-btn-default$/, '.ant-btn-primary');
+
   const deleteItemAndSavePolicy = (name, { deleteBtnSelector = TOOLBAR_DELETE_BTN } = {}) => {
     // 이름이 포함된 행의 선택 체크박스 체크 (첫 번째 셀 = ant-table-selection-column)
     cy.contains('tr.ant-table-row', name, { timeout: 10000 })
       .find('.ant-checkbox-input')
       .check({ force: true });
 
-    // 삭제 버튼은 대상 행이 속한 ProTable 안에서 탐색 —
-    // 한 페이지에 테이블이 2개인 경우(17-7/17-8/17-9 등) 다른 테이블의
-    // 삭제 버튼을 누르는 것을 방지
-    cy.contains('tr.ant-table-row', name)
-      .closest('.ant-pro-table')
-      .then(($table) => {
-        const $btn = $table.find(deleteBtnSelector).filter(':visible');
-        if ($btn.length) {
-          cy.wrap($btn.first()).click({ force: true });
-        } else {
-          cy.get(deleteBtnSelector).filter(':visible').first().click({ force: true });
-        }
-      });
+    // 해당 테이블의 제거 버튼 클릭
+    cy.get(deleteBtnSelector).filter(':visible').first().click({ force: true });
 
     // 삭제 확인 confirm이 뜨는 페이지면 확인 클릭
     cy.wait(500);
@@ -1668,8 +1664,9 @@ describe(`${MODE} E2E 자동화 테스트`, () => {
 
   // 추가 팝업 열기 → 언어팩 → 필드 입력(fill 콜백) → 모달 저장 → 정책 적용 → 성공 확인
   // cleanup: true 면 저장 성공 확인 후 방금 추가한 항목을 삭제하고 다시 정책 적용
-  //          (fill 콜백이 name 을 화면에 표시되는 이름 필드에 입력하는 경우에만 사용 가능)
-  const addItemAndSavePolicy = ({ addBtnSelector, desc, fill, useFirst = false, cleanup = false }) => {
+  //          (fill 콜백이 name 을 화면에 표시되는 필드에 입력하는 경우에만 사용 가능)
+  //          제거 버튼은 addBtnSelector에서 자동 유도, 다른 경우 deleteBtnSelector로 지정
+  const addItemAndSavePolicy = ({ addBtnSelector, desc, fill, useFirst = false, cleanup = false, deleteBtnSelector }) => {
     const name = randomName();
     (useFirst ? cy.get(addBtnSelector).first() : cy.get(addBtnSelector)).click();
     cy.wait(1000);
@@ -1679,7 +1676,9 @@ describe(`${MODE} E2E 자동화 테스트`, () => {
     savePolicyAndExpectSuccess();
     if (cleanup) {
       cy.wait(1000); // 저장 성공 메시지/테이블 갱신 정착 대기
-      deleteItemAndSavePolicy(name);
+      deleteItemAndSavePolicy(name, {
+        deleteBtnSelector: deleteBtnSelector || toDeleteBtnSelector(addBtnSelector),
+      });
     }
   };
 
@@ -1898,8 +1897,9 @@ describe(`${MODE} E2E 자동화 테스트`, () => {
       expandTreeNodes(4);
       cy.wait(1000);
       clickTreeAndCheck(':nth-child(7) > .ant-tree-node-content-wrapper > .ant-tree-title', '정책 > 스마트보호 > MBR 보호');
+      const mbrDriveAddBtn = `#mbr_protection > :nth-child(2) > .ant-card-body > .ant-pro-table > .ant-pro-card > .ant-pro-card-body > ${TOOLBAR_ADD_BTN}`;
       addItemAndSavePolicy({
-        addBtnSelector: `#mbr_protection > :nth-child(2) > .ant-card-body > .ant-pro-table > .ant-pro-card > .ant-pro-card-body > ${TOOLBAR_ADD_BTN}`,
+        addBtnSelector: mbrDriveAddBtn,
         desc: '정책 > 스마트보호 > MBR 보호 > 예외 설정 드라이브 추가 팝업',
         fill: () => {
           selectUnusedDrive();
@@ -1907,7 +1907,9 @@ describe(`${MODE} E2E 자동화 테스트`, () => {
       });
       // 드라이브 항목은 이름 입력이 없어 cleanup 옵션 대신
       // selectUnusedDrive가 기록한 드라이브 문자("D:" 등)로 행을 찾아 삭제
-      cy.then(() => deleteItemAndSavePolicy(lastSelectedDrive));
+      cy.then(() => deleteItemAndSavePolicy(lastSelectedDrive, {
+        deleteBtnSelector: toDeleteBtnSelector(mbrDriveAddBtn),
+      }));
       addItemAndSavePolicy({
         addBtnSelector: `#mbr_protection > :nth-child(3) > .ant-card-body > .ant-pro-table > .ant-pro-card > .ant-pro-card-body > ${TOOLBAR_ADD_BTN}`,
         desc: '정책 > 스마트보호 > MBR 보호 > 예외 설정 프로세스 추가 팝업',
@@ -1996,11 +1998,19 @@ describe(`${MODE} E2E 자동화 테스트`, () => {
       cy.get('.ant-pro-card-body > .ant-btn').click();
       cy.get(':nth-child(1) > .ant-form-item > .ant-row > .ant-col > :nth-child(1) > .ant-form-item-control-input > .ant-form-item-control-input-content > .ant-input-affix-wrapper > .ant-input').clear().type(randomCode());
       cy.get(':nth-child(2) > .ant-form-item > .ant-row > .ant-col > :nth-child(1) > .ant-form-item-control-input > .ant-form-item-control-input-content > .ant-input-affix-wrapper > .ant-input').clear().type(randomCode());
-      cy.get(':nth-child(3) > .ant-form-item > .ant-row > .ant-col > .ant-form-item-control-input > .ant-form-item-control-input-content > .ant-input-affix-wrapper > .ant-input').clear().type(randomCode(9));
+      const usbSerial = randomCode(9); // 삭제 시 행 탐색에 사용
+      cy.get(':nth-child(3) > .ant-form-item > .ant-row > .ant-col > .ant-form-item-control-input > .ant-form-item-control-input-content > .ant-input-affix-wrapper > .ant-input').clear().type(usbSerial);
       cy.get('#txmedia_usb_request_msg').clear().type(randomName());
       cy.get(':nth-child(4) > div > a').click();
       cy.get('.ant-modal-footer > div > .ant-btn').click();
       savePolicyAndExpectSuccess();
+
+      // 테스트로 추가한 장치 삭제 — 이 테이블의 제거 버튼은 .ant-btn-dangerous
+      cy.wait(1000);
+      deleteItemAndSavePolicy(usbSerial, {
+        deleteBtnSelector:
+          '#usbDevices > .ant-pro-table > .ant-pro-card > .ant-pro-card-body > .ant-pro-table-list-toolbar > .ant-pro-table-list-toolbar-container > .ant-pro-table-list-toolbar-right > [style="display: flex; align-items: center; gap: 8px;"] > div > .ant-btn-dangerous',
+      });
 
       cy.get('[style="display: flex; align-items: center; gap: 8px;"] > div > :nth-child(3)').click();
       cy.wait(1000);
@@ -2261,11 +2271,18 @@ describe(`${MODE} E2E 자동화 테스트`, () => {
         cy.get('div > .ant-btn-default').click();
         cy.wait(1000);
         cy.languagePack('정책 > 자산관리 > 프로그램 실행 제어 > 추가');
-        cy.get('.ant-form-item-control-input-content > .ant-input-affix-wrapper > #program_name').clear().type(`TestAuto_${Cypress._.random(1000, 9999)}`); // 확장자명은 공백 없는 형식
+        const programName = `TestAuto_${Cypress._.random(1000, 9999)}`; // 삭제 시 행 탐색에 사용
+        cy.get('.ant-form-item-control-input-content > .ant-input-affix-wrapper > #program_name').clear().type(programName); // 확장자명은 공백 없는 형식
         cy.get('#process_name').clear().type(`TestAuto_${Cypress._.random(1000, 9999)}`);
         selectDropdownOption('.ant-select-selector > .ant-select-selection-search > #category_id');
         cy.get('.ant-modal-footer > div > .ant-btn').click();
         savePolicyAndExpectSuccess();
+
+        // 앞의 프로그램 명 검색 필터가 걸려 있어 새 항목이 안 보일 수 있으므로
+        // 새로고침으로 필터를 해제한 뒤 테스트로 추가한 항목 삭제
+        cy.reload();
+        cy.wait(2000);
+        deleteItemAndSavePolicy(programName);
       });
     });
   }
