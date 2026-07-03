@@ -1623,27 +1623,16 @@ describe(`${MODE} E2E 자동화 테스트`, () => {
   };
 
   // 테스트로 추가한 항목 삭제: 이름으로 행을 찾아 체크 → 삭제 버튼 → confirm → 정책 적용
-  const DELETE_BTN_TEXT = /삭제|Delete|削除|删除/;
-  const deleteItemAndSavePolicy = (name) => {
+  // 삭제 버튼은 추가 버튼(.ant-btn-default)과 같은 툴바 컨테이너의 .ant-btn-primary
+  const TOOLBAR_DELETE_BTN =
+    '[style="display: flex; align-items: center; gap: 8px;"] > div > .ant-btn-primary';
+  const deleteItemAndSavePolicy = (name, { deleteBtnSelector = TOOLBAR_DELETE_BTN } = {}) => {
     // 이름이 포함된 행의 선택 체크박스 체크 (첫 번째 셀 = ant-table-selection-column)
     cy.contains('tr.ant-table-row', name, { timeout: 10000 })
       .find('.ant-checkbox-input')
       .check({ force: true });
 
-    // 같은 테이블(ProTable) 툴바의 삭제 버튼을 텍스트로 탐색 (언어 무관)
-    cy.contains('tr.ant-table-row', name)
-      .closest('.ant-pro-table')
-      .then(($table) => {
-        const $btn = $table
-          .find('button:visible')
-          .filter((i, el) => DELETE_BTN_TEXT.test(el.innerText));
-        if ($btn.length) {
-          cy.wrap($btn.first()).click({ force: true });
-        } else {
-          // 삭제 버튼이 ProTable 밖에 있는 페이지 대비: 화면 전체에서 탐색
-          cy.contains('button', DELETE_BTN_TEXT).filter(':visible').first().click({ force: true });
-        }
-      });
+    cy.get(deleteBtnSelector).filter(':visible').first().click({ force: true });
 
     // 삭제 확인 confirm이 뜨는 페이지면 확인 클릭
     cy.wait(500);
