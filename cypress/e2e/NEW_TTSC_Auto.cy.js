@@ -1660,6 +1660,9 @@ describe(`${MODE} E2E 자동화 테스트`, () => {
   const IMPORT_RULE_ADD_BTN = '[style="padding-left: 4px; padding-right: 4px;"] > .ant-btn-primary';
   const IMPORT_RULE_REMOVE_BTN = '[style="padding-left: 4px; padding-right: 4px;"] > .ant-btn-default';
   const IMPORT_RULE_APPLY_BTN = '.ant-form-item-control-input-content > .ant-btn';
+  // 주의: antd 팝업은 닫혀도 DOM에 숨겨진 채 남아 있어, 팝업을 여러 번 여닫는
+  // 이 흐름에서는 #ip/버튼/행 셀렉터가 숨은 팝업과 보이는 팝업 양쪽에 매칭될 수
+  // 있다 → 모든 탐색을 :visible 로 한정한다.
   const fillImportRuleAndSave = (triggerSelector, desc, { withSecondIp = false } = {}) => {
     const ip = randomIp(); // 삭제 시 행 탐색에 사용
 
@@ -1667,22 +1670,22 @@ describe(`${MODE} E2E 자동화 테스트`, () => {
     cy.get(triggerSelector).click();
     cy.wait(1000);
     cy.languagePack(desc);
-    cy.get('#ip').clear().type(ip);
-    if (withSecondIp) cy.get('#ip2').clear().type(randomIp());
-    cy.get(IMPORT_RULE_ADD_BTN).click();
-    cy.get(IMPORT_RULE_APPLY_BTN).click();
+    cy.get('#ip').filter(':visible').first().clear().type(ip);
+    if (withSecondIp) cy.get('#ip2').filter(':visible').first().clear().type(randomIp());
+    cy.get(IMPORT_RULE_ADD_BTN).filter(':visible').first().click();
+    cy.get(IMPORT_RULE_APPLY_BTN).filter(':visible').first().click();
     savePolicyAndExpectSuccess();
 
     // 팝업 다시 열어 추가한 항목 삭제 → 적용 → 정책 저장
     cy.wait(1000);
     cy.get(triggerSelector).click();
     cy.wait(1000);
-    cy.contains('tr.ant-table-row', ip, { timeout: 10000 })
+    cy.contains('tr.ant-table-row:visible', ip, { timeout: 10000 })
       .find('.ant-checkbox-input')
       .check({ force: true });
-    cy.get(IMPORT_RULE_REMOVE_BTN).click();
-    cy.contains('tr.ant-table-row', ip).should('not.exist');
-    cy.get(IMPORT_RULE_APPLY_BTN).click();
+    cy.get(IMPORT_RULE_REMOVE_BTN).filter(':visible').first().click({ force: true });
+    cy.contains('tr.ant-table-row:visible', ip).should('not.exist');
+    cy.get(IMPORT_RULE_APPLY_BTN).filter(':visible').first().click();
     savePolicyAndExpectSuccess();
   };
 
