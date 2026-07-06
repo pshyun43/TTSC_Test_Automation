@@ -953,14 +953,30 @@ describe(`${MODE} E2E 자동화 테스트`, () => {
     const PAGE_DESC = '현황 > 에이전트';
     const ipLinkSelector = '.ant-table-body a[href]';
 
-    beforeEach(() => {
-      cy.viewport(1440, 900);
+    // 페이지 진입 절차 — before()에서 1회만 수행하고, 이후 테스트들은
+    // 페이지 전환 없이 같은 화면에서 바로 이어서 실행한다 (testIsolation=false)
+    const goAgentPage = () => {
       loginByMode({ useSession: true });
       cy.chooseVisit('/organization/agentnow');
-
       cy.get('[style="opacity: 1; order: 0;"] > .ant-menu-title-content > a').click();
       cy.wait(1000);
+    };
+
+    before(() => {
+      cy.viewport(1440, 900);
+      goAgentPage();
       cy.languagePack(PAGE_DESC);
+    });
+
+    beforeEach(() => {
+      cy.viewport(1440, 900);
+      // 세션이 끊겼거나 페이지를 벗어난 경우에만 재진입
+      cy.location('pathname', { log: false }).then((pathname) => {
+        if (!pathname.includes('/organization/agentnow')) {
+          cy.log('페이지 이탈 감지 → 현황 > 에이전트 재진입');
+          goAgentPage();
+        }
+      });
     });
 
     // 커스텀 명령 cy.runContextMenuAction 사용 (commands.js)
@@ -1117,14 +1133,31 @@ describe(`${MODE} E2E 자동화 테스트`, () => {
     const PAGE_DESC = '현황 > 엔드포인트';
     const ipLinkSelector = '.ant-table-body a[href]';
 
-    beforeEach(() => {
-      cy.viewport(1440, 900);
+    // 페이지 진입 절차 — before()에서 1회만 수행하고, 이후 테스트들은
+    // 페이지 전환 없이 같은 화면에서 바로 이어서 실행한다 (testIsolation=false)
+    const goEndpointPage = () => {
       loginByMode({ useSession: true });
       cy.chooseVisit("/organization/agentnow");
       cy.wait(1000);
       cy.get('[style="opacity: 1; order: 1;"] > .ant-menu-title-content > a').click();
       cy.wait(1000);
+    };
+
+    before(() => {
+      cy.viewport(1440, 900);
+      goEndpointPage();
       cy.languagePack(PAGE_DESC);
+    });
+
+    beforeEach(() => {
+      cy.viewport(1440, 900);
+      // 세션이 끊겼거나 페이지를 벗어난 경우에만 재진입
+      cy.location('pathname', { log: false }).then((pathname) => {
+        if (!pathname.includes('/organization/agentnow')) {
+          cy.log('페이지 이탈 감지 → 현황 > 엔드포인트 재진입');
+          goEndpointPage();
+        }
+      });
     });
 
     // 커스텀 명령 cy.runContextMenuAction 사용 (commands.js)
@@ -1271,10 +1304,27 @@ describe(`${MODE} E2E 자동화 테스트`, () => {
 
   describe('11) 현황 - 보안USB', () => {
 
-    beforeEach(() => {
-      cy.viewport(1440, 900);
+    // 페이지 진입 절차 — before()에서 1회만 수행하고, 이후 테스트들은
+    // 페이지 전환 없이 각자 2depth 노드만 클릭해 이어서 실행한다 (testIsolation=false)
+    const goSecurityUsbPage = () => {
       loginByMode({ useSession: true });
       cy.chooseVisit('/organization/securityUSBNow');
+    };
+
+    before(() => {
+      cy.viewport(1440, 900);
+      goSecurityUsbPage();
+    });
+
+    beforeEach(() => {
+      cy.viewport(1440, 900);
+      // 세션이 끊겼거나 페이지를 벗어난 경우에만 재진입
+      cy.location('pathname', { log: false }).then((pathname) => {
+        if (!pathname.includes('/organization/securityUSBNow')) {
+          cy.log('페이지 이탈 감지 → 현황 > 보안USB 재진입');
+          goSecurityUsbPage();
+        }
+      });
     });
 
     // 커스텀 명령 cy.runContextMenuAction / cy.runConfirmContextMenuAction 사용 (commands.js)
