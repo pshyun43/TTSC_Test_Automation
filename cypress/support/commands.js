@@ -454,6 +454,24 @@ Cypress.Commands.add('validateInputField', ({
 // =====================================================================
 const DEFAULT_CONTEXT_CELL = '.ant-table-body tr:nth-child(2) td:nth-child(6)';
 
+// 우클릭 → 메뉴 항목(menuItemSelector)이 DOM에 나타날 때까지 재시도.
+// 테이블 리렌더 타이밍에 우클릭이 무효가 되어 메뉴가 안 뜨는 간헐 실패 대응.
+const openContextMenuWithRetry = (cellSelector, menuItemSelector, { needLeftClick = false, attempts = 3 } = {}) => {
+  const tryOpen = (attemptsLeft) => {
+    if (needLeftClick) cy.get(cellSelector).click({ force: true });
+    cy.get(cellSelector).rightclick({ force: true });
+    cy.wait(500);
+    cy.get('body', { log: false }).then(($body) => {
+      if ($body.find(menuItemSelector).length > 0) return; // 메뉴 표시됨
+      if (attemptsLeft <= 0) return; // 재시도 소진 → 이후 cy.get에서 명확히 실패
+      cy.log(`컨텍스트 메뉴 미표시 → 우클릭 재시도 (남은 시도 ${attemptsLeft}회)`);
+      cy.wait(500);
+      tryOpen(attemptsLeft - 1);
+    });
+  };
+  tryOpen(attempts);
+};
+
 // 우클릭 → 서브메뉴 항목 클릭 → 언어팩 검사 → 팝업 닫기
 Cypress.Commands.add('runContextMenuAction', (itemIndex, pageDesc, options = {}) => {
   const {
@@ -470,10 +488,8 @@ Cypress.Commands.add('runContextMenuAction', (itemIndex, pageDesc, options = {})
       cy.log('대상 셀 없음 → 컨텍스트 메뉴 테스트 스킵');
       return;
     }
-    if (needLeftClick) cy.get(cellSelector).click({ force: true });
-    cy.get(cellSelector).rightclick({ force: true });
-    cy.wait(500);
-    cy.get(menuItemSelector).eq(itemIndex).click({ force: true });
+    openContextMenuWithRetry(cellSelector, menuItemSelector, { needLeftClick });
+    cy.get(menuItemSelector, { timeout: 10000 }).eq(itemIndex).click({ force: true });
     cy.wait(1000);
     cy.languagePack(pageDesc);
     if (closeSelector) cy.get(closeSelector).first().click({ force: true });
@@ -493,9 +509,8 @@ Cypress.Commands.add('runConfirmContextMenuAction', (itemSelector, pageDesc, opt
       cy.log('대상 셀 없음 → 컨텍스트 메뉴 테스트 스킵');
       return;
     }
-    if (needLeftClick) cy.get(cellSelector).click({ force: true });
-    cy.get(cellSelector).rightclick({ force: true });
-    cy.get(itemSelector).click({ force: true });
+    openContextMenuWithRetry(cellSelector, itemSelector, { needLeftClick });
+    cy.get(itemSelector, { timeout: 10000 }).click({ force: true });
     cy.wait(1000);
     cy.languagePack(pageDesc);
     cy.get(confirmSelector).click({ force: true });
