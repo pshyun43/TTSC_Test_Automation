@@ -6,7 +6,7 @@ const MODE = 'TTS';   // 'TTS' | 'TTSC'(운영) | 'TTSC_STG'(스테이징)
 // 모드별 접속 커맨드/계정 설정 — TTSC와 TTSC_STG는 접속 대상만 다르고 기능은 동일
 const MODE_CONFIG = {
   TTS: { loginCommand: 'loginTTS', id: 'admin01', password: '!Incasys0' },
-  TTSC: { loginCommand: 'loginTTSC', id: 'pshyun43@inca.co.kr', password: '!Incasys1' },
+  TTSC: { loginCommand: 'loginTTSC', id: 'pshyun43@inca.co.kr', password: '!Incasys0' },
   TTSC_STG: { loginCommand: 'loginTTSC_STG', id: 'pshyun43@inca.co.kr', password: '!Incasys0' },
 };
 if (!MODE_CONFIG[MODE]) {
@@ -958,8 +958,6 @@ describe(`${MODE} E2E 자동화 테스트`, () => {
 
       cy.get('[style="opacity: 1; order: 0;"] > .ant-menu-title-content > a').click();
       cy.wait(1000);
-      cy.get('[style="display: flex; align-items: center; gap: 8px;"] > .ant-checkbox-wrapper > .ant-checkbox > .ant-checkbox-input').check();
-      cy.wait(1000);
       cy.languagePack(PAGE_DESC);
     });
 
@@ -1124,8 +1122,6 @@ describe(`${MODE} E2E 자동화 테스트`, () => {
       cy.wait(1000);
       cy.get('[style="opacity: 1; order: 1;"] > .ant-menu-title-content > a').click();
       cy.wait(1000);
-      cy.get('[style="display: flex; align-items: center; gap: 8px;"] > .ant-checkbox-wrapper > .ant-checkbox > .ant-checkbox-input').check();
-      cy.wait(1000);
       cy.languagePack(PAGE_DESC);
     });
 
@@ -1225,7 +1221,6 @@ describe(`${MODE} E2E 자동화 테스트`, () => {
 
     it('10-1) 현황 > 매체제어 > 일반정보 페이지 진입 및 매체제어 업데이트 팝업 창 확인', () => {
       cy.languagePack(`${PAGE_DESC} > 일반정보`);
-      cy.get(':nth-child(5) > .ant-checkbox > .ant-checkbox-input').click()
       cy.wait(3000);
       if (isTTS) {
         runContextMenuAction(0, '현황 > 롤백 > 매체제어', true); // TTS 전용(롤백 메뉴 존재)
@@ -1273,8 +1268,6 @@ describe(`${MODE} E2E 자동화 테스트`, () => {
   // 언어팩 누락 누적 요약은 commands.js의 전역 after()에서 공통 출력된다.
 
   describe('11) 현황 - 보안USB', () => {
-    const CHECKBOX_SELECTOR =
-      '[style="display: flex; align-items: center; gap: 8px;"] > .ant-checkbox-wrapper > .ant-checkbox > .ant-checkbox-input';
 
     beforeEach(() => {
       cy.viewport(1440, 900);
@@ -1291,9 +1284,6 @@ describe(`${MODE} E2E 자동화 테스트`, () => {
 
     it('11-1) 일반정보 페이지 진입 및 미승인 컨텍스트 메뉴 클릭 확인', () => {
       cy.get('[style="opacity: 1; order: 3;"] > .ant-menu-title-content > a').click();
-      cy.wait(1000);
-      cy.get(CHECKBOX_SELECTOR).check();
-      cy.get(':nth-child(5) > .ant-checkbox > .ant-checkbox-input').click()
       cy.wait(2500);
       cy.languagePack('현황 > 보안USB > 일반정보');
 
@@ -1305,8 +1295,6 @@ describe(`${MODE} E2E 자동화 테스트`, () => {
 
     it('11-2) 일반정보 페이지 진입 및 승인 컨텍스트 메뉴 클릭 확인', () => {
       cy.get('[style="opacity: 1; order: 3;"] > .ant-menu-title-content > a').click();
-      cy.wait(1000);
-      cy.get(CHECKBOX_SELECTOR).check();
       cy.wait(2500);
       cy.languagePack('현황 > 보안USB > 일반정보');
 
@@ -1318,8 +1306,6 @@ describe(`${MODE} E2E 자동화 테스트`, () => {
 
     it('11-3) 일반정보 페이지 진입 및 관리목록에서 삭제 컨텍스트 메뉴 클릭 확인', () => {
       cy.get('[style="opacity: 1; order: 3;"] > .ant-menu-title-content > a').click();
-      cy.wait(1000);
-      cy.get(CHECKBOX_SELECTOR).check();
       cy.wait(2500);
       cy.languagePack('현황 > 보안USB > 일반정보');
 
@@ -1330,8 +1316,6 @@ describe(`${MODE} E2E 자동화 테스트`, () => {
 
     it('11-4) 장치관리 페이지 진입 및 관리목록에서 삭제 컨텍스트 메뉴 클릭 확인', () => {
       cy.get('[data-node-key="deviceInfo"]').click();
-      cy.wait(1000);
-      cy.get(CHECKBOX_SELECTOR).check();
       cy.wait(2500);
       cy.languagePack('현황 > 보안USB > 장치관리');
 
@@ -1342,16 +1326,12 @@ describe(`${MODE} E2E 자동화 테스트`, () => {
 
     it('11-5) 보안 USB 반출 페이지 확인', () => {
       cy.get('[data-node-key="sercurityUSBexportInfo"]').click();
-      cy.wait(1000);
-      cy.get(CHECKBOX_SELECTOR).check();
       cy.wait(2500);
       cy.languagePack('현황 > 보안USB > 보안 USB 방출');
     });
 
     it('11-6) 보안 USB 반입 페이지 확인', () => {
       cy.get('[data-node-key="sercurityUSBImportInfo"]').click();
-      cy.wait(1000);
-      cy.get(CHECKBOX_SELECTOR).check();
       cy.wait(2500);
       cy.languagePack('현황 > 보안USB > 보안 USB 반입');
     });
@@ -1388,8 +1368,6 @@ describe(`${MODE} E2E 자동화 테스트`, () => {
     it('11-8) 점검대장 페이지 및 점검 팝업 창 확인', () => {
       cy.get('.organization_tree_showbtn').click() // 다른 언어로 할 경우 점검대장 페이지 탭이 짤려서 조직도 닫기버튼 추가한거임
       cy.get('[data-node-key="checkListInfo"]').click();
-      cy.wait(1000);
-      cy.get(CHECKBOX_SELECTOR).check();
       cy.wait(2500);
       cy.languagePack('현황 > 보안USB > 점검대장');
 
@@ -1402,8 +1380,6 @@ describe(`${MODE} E2E 자동화 테스트`, () => {
   if (isTTS) {
     describe('12) 현황 - 자산관리', () => {
       const PAGE_DESC = '현황 > 자산관리';
-      const CHECKBOX_SELECTOR =
-        '[style="display: flex; align-items: center; gap: 8px;"] > .ant-checkbox-wrapper > .ant-checkbox > .ant-checkbox-input';
 
       beforeEach(() => {
         cy.viewport(1440, 900);
@@ -1411,8 +1387,6 @@ describe(`${MODE} E2E 자동화 테스트`, () => {
         cy.chooseVisit('/organization/assetManagement');
 
         cy.get('[style="opacity: 1; order: 4;"] > .ant-menu-title-content > a').click();
-        cy.wait(1000);
-        cy.get(CHECKBOX_SELECTOR).check();
         cy.wait(2500);
         cy.languagePack(PAGE_DESC);
       });
@@ -1448,8 +1422,6 @@ describe(`${MODE} E2E 자동화 테스트`, () => {
 
   describe('13) 현황 - 정책', () => {
     const PAGE_DESC = '현황 > 정책';
-    const CHECKBOX_SELECTOR =
-      '[style="display: flex; align-items: center; gap: 8px;"] > .ant-checkbox-wrapper > .ant-checkbox > .ant-checkbox-input';
 
     beforeEach(() => {
       cy.viewport(1440, 900);
@@ -1457,8 +1429,6 @@ describe(`${MODE} E2E 자동화 테스트`, () => {
       cy.chooseVisit('/organization/policynow');
 
       cy.get(`[style="opacity: 1; order: ${isTTS ? 5 : 4};"] > .ant-menu-title-content > a`).click();
-      cy.wait(1000);
-      cy.get(CHECKBOX_SELECTOR).check();
       cy.wait(2500);
       cy.languagePack(PAGE_DESC);
     });
@@ -2203,7 +2173,6 @@ describe(`${MODE} E2E 자동화 테스트`, () => {
   describe('21) 정책 > 자체보호', () => {
     beforeEach(() => {
       cy.viewport(1440, 900);
-      //loginByMode()
       goPolicyPage();
       openTabByLabel('selfProtect');
     });
@@ -2269,7 +2238,6 @@ describe(`${MODE} E2E 자동화 테스트`, () => {
     describe('22) 정책 > 자산관리', () => {
       beforeEach(() => {
         cy.viewport(1440, 900);
-        //cy.loginTTS('admin01', '!Incasys0');
         goPolicyPage();
         openTabByLabel('assetManage');
       });
