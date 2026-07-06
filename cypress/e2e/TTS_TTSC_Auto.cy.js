@@ -904,6 +904,8 @@ describe(`${MODE} E2E 자동화 테스트`, () => {
 
     it('7-6) 사용자 ID 필터링을 검증한다', () => {
       cy.wait(3000)
+      cy.get('.ant-pro-table-list-toolbar-setting-items > :nth-child(2) > .anticon > svg').click()
+      cy.get('.ant-pro-table-column-setting-title > .ant-checkbox-wrapper > :nth-child(2)').click()
       cy.searchAndAssertContainsInTableColumn({
         headerRegex: /(사용자\s*ID|User\s*ID|ユーザーID|用户ID)/i,
         label: '사용자 ID',
