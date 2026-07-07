@@ -52,6 +52,9 @@ const IXP_FILE_REGEX = /\.ixp$/i;
 // 웹사이트/도메인 (www.nate.com, supdate.tachyonlab.com 등)
 const WEBSITE_REGEX = /^(?:[a-z0-9-]+\.)+(?:com|net|org|io|dev|cloud|co\.kr|kr)$/i;
 
+// local로 시작하는 시스템 문자열 (local.host, local.domain 등)
+const LOCAL_PREFIX_REGEX = /^local\./i;
+
 const IPV4_REGEX = /^\d{1,3}(\.\d{1,3}){3}$/;
 const NUM_DOTS_ONLY = /^[\d.]+$/;
 
@@ -70,6 +73,7 @@ const NOISE_RULES = [
   { reason: '.tmp 임시 파일',             test: (s) => TMP_FILE_REGEX.test(s) },
   { reason: '.ixp 설정 파일',             test: (s) => IXP_FILE_REGEX.test(s) },
   { reason: '웹사이트 도메인',            test: (s) => WEBSITE_REGEX.test(s) },
+  { reason: 'local.* 시스템 문자열',      test: (s) => LOCAL_PREFIX_REGEX.test(s) },
 ];
 
 const isNoise = (value) => NOISE_RULES.some((rule) => rule.test(value));

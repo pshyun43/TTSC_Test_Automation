@@ -479,7 +479,7 @@ Cypress.Commands.add('runContextMenuAction', (itemIndex, pageDesc, options = {})
     menuItemSelector = '.react-contexify__submenu .react-contexify__item',
     needLeftClick = false,
     closeSelector = '.ant-modal-close-x:visible',
-    waitBeforeMs = 2000,
+    waitBeforeMs = 1000,
   } = options;
 
   cy.wait(waitBeforeMs);

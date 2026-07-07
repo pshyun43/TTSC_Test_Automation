@@ -1256,7 +1256,7 @@ describe(`${MODE} E2E 자동화 테스트`, () => {
 
     it('10-1) 현황 > 매체제어 > 일반정보 페이지 진입 및 매체제어 업데이트 팝업 창 확인', () => {
       cy.languagePack(`${PAGE_DESC} > 일반정보`);
-      cy.wait(3000);
+      cy.wait(1000);
       if (isTTS) {
         runContextMenuAction(0, '현황 > 롤백 > 매체제어', true); // TTS 전용(롤백 메뉴 존재)
         cy.wait(1000);
@@ -1268,19 +1268,19 @@ describe(`${MODE} E2E 자동화 테스트`, () => {
 
     it('10-2) 매체 사용 신청 페이지 확인', () => {
       cy.get('[data-node-key="mediaUseConnect"]').click();
-      cy.wait(3000);
+      cy.wait(1000);
       cy.languagePack(`${PAGE_DESC} > 매체 사용 신청`);
     });
 
     it('10-3) 일반 USB 사용 신청 페이지 확인', () => {
       cy.get('[data-node-key="normalUSBUseconnect"]').click();
-      cy.wait(3000);
+      cy.wait(1000);
       cy.languagePack(`${PAGE_DESC} > 일반 USB 사용 신청`);
     });
 
     it('10-4) 저장장치 관리 페이지 진입 및 허용/차단 컨텍스트 메뉴 확인', () => {
       cy.get('[data-node-key="externalStorageException"]').click();
-      cy.wait(3000);
+      cy.wait(1000);
       cy.languagePack(`${PAGE_DESC} > 외장형저장장치 관리`);
 
       runAllowAction(`${PAGE_DESC} > 외장형저장장치 관리 > 허용`);
@@ -1291,7 +1291,7 @@ describe(`${MODE} E2E 자동화 테스트`, () => {
 
     it('10-5) HID 장치 관리 페이지 진입 및 허용/차단 컨텍스트 메뉴 확인', () => {
       cy.get('[data-node-key="hIDKeyboardSetting"]').click();
-      cy.wait(2000);
+      cy.wait(1000);
       cy.languagePack(`${PAGE_DESC} > HID 장치 관리`);
 
       runAllowAction(`${PAGE_DESC} > HID 장치 관리 > 허용`);
@@ -1336,7 +1336,7 @@ describe(`${MODE} E2E 자동화 테스트`, () => {
 
     it('11-1) 일반정보 페이지 진입 및 미승인 컨텍스트 메뉴 클릭 확인', () => {
       cy.get('[style="opacity: 1; order: 3;"] > .ant-menu-title-content > a').click();
-      cy.wait(2500);
+      cy.wait(1000);
       cy.languagePack('현황 > 보안USB > 일반정보');
 
       runContextMenuAction(0, '현황 > 보안USB > 일반정보 > 사용승인 > 미승인', {
@@ -1347,7 +1347,7 @@ describe(`${MODE} E2E 자동화 테스트`, () => {
 
     it('11-2) 일반정보 페이지 진입 및 승인 컨텍스트 메뉴 클릭 확인', () => {
       cy.get('[style="opacity: 1; order: 3;"] > .ant-menu-title-content > a').click();
-      cy.wait(2500);
+      cy.wait(1000);
       cy.languagePack('현황 > 보안USB > 일반정보');
 
       runContextMenuAction(1, '현황 > 보안USB > 일반정보 > 사용승인 > 승인', {
@@ -1358,7 +1358,7 @@ describe(`${MODE} E2E 자동화 테스트`, () => {
 
     it('11-3) 일반정보 페이지 진입 및 관리목록에서 삭제 컨텍스트 메뉴 클릭 확인', () => {
       cy.get('[style="opacity: 1; order: 3;"] > .ant-menu-title-content > a').click();
-      cy.wait(2500);
+      cy.wait(1000);
       cy.languagePack('현황 > 보안USB > 일반정보');
 
       runContextMenuAction(2, '현황 > 보안USB > 일반정보 > 관리목록에서 삭제', {
@@ -1368,7 +1368,7 @@ describe(`${MODE} E2E 자동화 테스트`, () => {
 
     it('11-4) 장치관리 페이지 진입 및 관리목록에서 삭제 컨텍스트 메뉴 클릭 확인', () => {
       cy.get('[data-node-key="deviceInfo"]').click();
-      cy.wait(2500);
+      cy.wait(1000);
       cy.languagePack('현황 > 보안USB > 장치관리');
 
       runContextMenuAction(0, '현황 > 보안USB > 장치관리 > 관리목록에서 삭제', {
@@ -1378,13 +1378,13 @@ describe(`${MODE} E2E 자동화 테스트`, () => {
 
     it('11-5) 보안 USB 반출 페이지 확인', () => {
       cy.get('[data-node-key="sercurityUSBexportInfo"]').click();
-      cy.wait(2500);
+      cy.wait(1000);
       cy.languagePack('현황 > 보안USB > 보안 USB 방출');
     });
 
     it('11-6) 보안 USB 반입 페이지 확인', () => {
       cy.get('[data-node-key="sercurityUSBImportInfo"]').click();
-      cy.wait(2500);
+      cy.wait(1000);
       cy.languagePack('현황 > 보안USB > 보안 USB 반입');
     });
 
@@ -1392,7 +1392,7 @@ describe(`${MODE} E2E 자동화 테스트`, () => {
       cy.get('[data-node-key="manageNumberInfo"]').click();
       cy.wait(1000);
       cy.get('.ant-checkbox-input').check();
-      cy.wait(2500);
+      cy.wait(1000);
       cy.languagePack('현황 > 보안USB > 관리번호');
 
       cy.get('body').then(($body) => {
@@ -1797,7 +1797,6 @@ describe(`${MODE} E2E 자동화 테스트`, () => {
 
   describe('15) 정책 - 공통', () => {
     beforeEach(() => {
-      //cy.loginTTS('admin01', '!Incasys0');
       goPolicyPage();
     });
 
@@ -1842,7 +1841,6 @@ describe(`${MODE} E2E 자동화 테스트`, () => {
   describe('17) 정책 > 엔드포인트', () => {
     beforeEach(() => {
       cy.viewport(1440, 900);
-      //loginByMode()
       goPolicyPage();
       openTabByLabel('endpoint');
     });
@@ -2042,7 +2040,6 @@ describe(`${MODE} E2E 자동화 테스트`, () => {
   describe('19) 정책 > 매체제어', () => {
     beforeEach(() => {
       cy.viewport(1440, 900);
-      //loginByMode()
       goPolicyPage();
       openTabByLabel('media');
     });
