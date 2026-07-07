@@ -1,0 +1,78 @@
+name: Security Scan (Cypress + OWASP ZAP)
+
+# Cypress가 로그인부터 전 화면을 순회하며 발생시킨 트래픽을 ZAP 프록시가
+# 가로채 passive scan 한다. 내부망(TTS/TTSC_STG)에 접근해야 하므로
+# self-hosted 러너에서 실행한다.
+
+on:
+  # 수동 실행 (위험도 임계값 / active scan 여부를 입력으로 선택)
+  workflow_dispatch:
+    inputs:
+      fail_on:
+        description: "이 위험도 이상 발견 시 실패 처리 (High/Medium/Low/Off)"
+        default: "High"
+        type: choice
+        options: [High, Medium, Low, Off]
+      active_scan:
+        description: "active scan 수행 (스테이징 전용, 데이터 오염 주의)"
+        default: false
+        type: boolean
+  # 매주 월요일 새벽 3시(UTC) 정기 스캔
+  schedule:
+    - cron: "0 18 * * 0"
+
+jobs:
+  security-scan:
+    runs-on: self-hosted   # 내부망 접근 가능한 러너
+
+    env:
+      ZAP_PROXY: localhost:8090
+      ZAP_API: http://localhost:8090
+      ZAP_API_KEY: ${{ secrets.ZAP_API_KEY }}
+      # active scan 대상 — 반드시 스테이징. 운영(TTS/TTSC)에는 사용 금지
+      ZAP_TARGET: https://qa-cloudmaster.tachyonlab.com
+
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v4
+
+      - name: Use Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Start OWASP ZAP daemon
+        run: |
+          docker run -d --name ttsc-zap -p 8090:8090 \
+            zaproxy/zap-stable zap.sh -daemon \
+            -host 0.0.0.0 -port 8090 \
+            -config api.key="$ZAP_API_KEY" \
+            -config api.addrs.addr.name=.* \
+            -config api.addrs.addr.regex=true
+          # ZAP API가 응답할 때까지 대기
+          npx wait-on -t 120000 http-get://localhost:8090
+
+      - name: Run Cypress through ZAP proxy
+        # 스캔 트래픽이 4xx/5xx 탐지를 오탐으로 트리거하지 않도록 실패 처리 옵션은 끔
+        run: npx cypress run --env failOnDetectedErrors=false,failOnConsoleError=false
+        continue-on-error: true   # 스캔 리포트는 테스트 일부 실패와 무관하게 생성
+
+      - name: Generate ZAP report
+        run: node scripts/zap-report.js
+        env:
+          ZAP_FAIL_ON: ${{ github.event.inputs.fail_on || 'High' }}
+          ZAP_ACTIVE_SCAN: ${{ github.event.inputs.active_scan == 'true' && '1' || '' }}
+
+      - name: Upload ZAP report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: zap-security-report
+          path: cypress/results/zap-report.*
+
+      - name: Stop ZAP daemon
+        if: always()
+        run: docker rm -f ttsc-zap || true

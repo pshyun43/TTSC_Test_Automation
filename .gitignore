@@ -1,1 +1,7 @@
 /cypress/screenshots/TTSC_Auto.cy.js
+
+# 테스트/스캔 결과물 (커밋 대상 아님)
+/cypress/results/
+/cypress/videos/
+/cypress/screenshots/
+node_modules/

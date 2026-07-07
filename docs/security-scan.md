@@ -1,0 +1,63 @@
+# 보안 취약점 스캔 (Cypress + OWASP ZAP)
+
+Cypress E2E 테스트가 로그인부터 전 화면·팝업을 순회하며 발생시킨 트래픽을
+OWASP ZAP 프록시가 가로채 취약점을 분석한다. 인증된 화면까지 커버하므로
+로그인 뒤를 못 보는 일반 스캐너보다 커버리지가 넓다.
+
+```
+Cypress 브라우저 ──(프록시)──▶ ZAP 데몬 ──▶ TTS/TTSC_STG 서버
+                                 ├─ Passive Scan: 지나가는 트래픽 실시간 분석 (안전)
+                                 ├─ Active Scan: 공격 페이로드 주입 (스테이징 전용)
+                                 └─ HTML/JSON 리포트 → cypress/results/
+```
+
+## 로컬 실행 (Docker)
+
+```bash
+# 1) ZAP 데몬 기동
+ZAP_API_KEY=ttsc-zap-key npm run zap:start
+
+# 2) 테스트를 ZAP 프록시로 통과시키며 실행 + 리포트 생성 (passive scan)
+ZAP_API_KEY=ttsc-zap-key npm run test:security
+
+# 3) 리포트 확인
+open cypress/results/zap-report.html
+
+# 4) 종료
+npm run zap:stop
+```
+
+`test:security` 는 내부적으로 아래를 수행한다.
+- `ZAP_PROXY=localhost:8090 cypress run` — 트래픽을 ZAP으로 통과
+- `node scripts/zap-report.js` — passive scan 완료 대기 후 리포트 저장
+
+## GitHub Actions 실행
+
+`.github/workflows/security-zap.yml` (self-hosted 러너, 내부망 접근).
+
+- **수동 실행**: Actions 탭 → "Security Scan" → `fail_on`(위험도 임계값),
+  `active_scan`(active scan 여부) 선택 후 실행
+- **정기 실행**: 매주 일요일 18:00 UTC (월요일 새벽 KST)
+- 결과는 `zap-security-report` 아티팩트로 업로드
+- Secret 필요: `ZAP_API_KEY`
+
+## 환경변수
+
+| 변수 | 설명 | 기본값 |
+|---|---|---|
+| `ZAP_PROXY` | 설정 시 Cypress 브라우저가 이 프록시(host:port)를 통과 | (미설정) |
+| `ZAP_API` | 리포트 스크립트가 호출할 ZAP 데몬 주소 | `http://localhost:8090` |
+| `ZAP_API_KEY` | ZAP api.key | (없음) |
+| `ZAP_FAIL_ON` | 이 위험도 이상 발견 시 종료코드 1 (High/Medium/Low/Off) | `Off` |
+| `ZAP_ACTIVE_SCAN` | `1` 이면 active scan 수행 | (미설정) |
+| `ZAP_TARGET` | active scan 대상 base URL | (없음) |
+
+## 주의사항
+
+- **Active scan은 스테이징(TTSC_STG)에서만.** 실제 공격 페이로드를 폼에 주입하므로
+  데이터가 오염되고 서버 부하가 크다. 운영(TTS/TTSC)에는 절대 사용 금지.
+- Active scan 후에는 스테이징 DB를 스냅샷에서 복구하는 것을 권장한다.
+- 스캔 모드에서는 `errorDetection` 모듈이 스캔 트래픽의 4xx/5xx를 오탐으로 잡지
+  않도록 `--env failOnDetectedErrors=false` 로 실행한다 (워크플로우에 기본 적용됨).
+- 이 앱은 자체 서명 인증서를 쓰므로 프록시 경유 시 `--ignore-certificate-errors`
+  가 자동 적용된다 (`cypress.config.js`).

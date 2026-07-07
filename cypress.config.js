@@ -32,6 +32,25 @@ module.exports = defineConfig({
     supportFile: "cypress/support/commands.js",
     testIsolation: false,
     setupNodeEvents(on, config) {
+      // === OWASP ZAP 연동 ===
+      // ZAP_PROXY 환경변수가 설정되면 브라우저 트래픽을 ZAP 프록시로 통과시켜
+      // 테스트 수행 중 발생하는 모든 요청이 ZAP의 passive scan 대상이 되게 한다.
+      // 예) ZAP_PROXY=localhost:8090 npx cypress run
+      // 평소 E2E 실행에는 영향 없음(변수 미설정 시 프록시 미적용).
+      on("before:browser:launch", (browser = {}, launchOptions) => {
+        const zapProxy = process.env.ZAP_PROXY;
+        if (!zapProxy) return launchOptions;
+
+        if (browser.family === "chromium") {
+          launchOptions.args.push(`--proxy-server=http://${zapProxy}`);
+          // ZAP이 중간에서 가로챈 HTTPS(자체 서명 인증서)를 통과시키기 위함
+          launchOptions.args.push("--ignore-certificate-errors");
+          // 로컬/내부망 주소도 프록시를 우회하지 않도록 예외 목록 비움
+          launchOptions.args.push("--proxy-bypass-list=<-loopback>");
+        }
+        return launchOptions;
+      });
+
       on("task", {
 
         // 테스트 결과를 엑셀 파일에 "단일 결과"만 저장 (덮어쓰기)
