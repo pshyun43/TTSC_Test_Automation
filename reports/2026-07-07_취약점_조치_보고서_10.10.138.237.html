@@ -1,0 +1,446 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>웹 취약점 진단 및 조치 보고서 - 10.10.138.237 (2026-07-07)</title>
+<style>
+  :root {
+    --high: #c62828;
+    --medium: #ef6c00;
+    --low: #f9a825;
+    --info: #1565c0;
+    --ok: #2e7d32;
+    --border: #d0d7de;
+    --bg-soft: #f6f8fa;
+    --text: #1f2328;
+    --text-sub: #57606a;
+  }
+  * { box-sizing: border-box; }
+  body {
+    font-family: "Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans KR", sans-serif;
+    color: var(--text);
+    margin: 0;
+    background: #eceff1;
+    line-height: 1.6;
+  }
+  .page {
+    max-width: 960px;
+    margin: 24px auto;
+    background: #fff;
+    padding: 48px 56px;
+    box-shadow: 0 1px 6px rgba(0,0,0,.15);
+  }
+  h1 {
+    font-size: 26px;
+    text-align: center;
+    margin: 0 0 8px;
+    padding-bottom: 16px;
+    border-bottom: 3px solid var(--text);
+  }
+  .subtitle { text-align: center; color: var(--text-sub); font-size: 14px; margin-bottom: 32px; }
+  h2 {
+    font-size: 19px;
+    margin: 40px 0 14px;
+    padding: 8px 12px;
+    background: var(--bg-soft);
+    border-left: 5px solid #37474f;
+  }
+  h3 { font-size: 16px; margin: 28px 0 10px; }
+  table { border-collapse: collapse; width: 100%; margin: 10px 0 18px; font-size: 13.5px; }
+  th, td { border: 1px solid var(--border); padding: 7px 10px; text-align: left; vertical-align: top; }
+  th { background: var(--bg-soft); white-space: nowrap; }
+  td.center, th.center { text-align: center; }
+  .meta-table th { width: 140px; }
+  .detail-table th { width: 130px; }
+  .badge {
+    display: inline-block;
+    padding: 1px 10px;
+    border-radius: 12px;
+    color: #fff;
+    font-size: 12px;
+    font-weight: bold;
+    white-space: nowrap;
+  }
+  .b-high { background: var(--high); }
+  .b-medium { background: var(--medium); }
+  .b-low { background: var(--low); color: #333; }
+  .b-info { background: var(--info); }
+  .b-ok { background: var(--ok); }
+  .status {
+    display: inline-block;
+    padding: 1px 8px;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    font-size: 12px;
+    background: #fff8e1;
+  }
+  code, pre {
+    font-family: Consolas, "D2Coding", monospace;
+    font-size: 12.5px;
+    background: var(--bg-soft);
+    border-radius: 4px;
+  }
+  code { padding: 1px 5px; word-break: break-all; }
+  pre {
+    padding: 12px 14px;
+    border: 1px solid var(--border);
+    overflow-x: auto;
+    line-height: 1.5;
+    white-space: pre-wrap;
+    word-break: break-all;
+  }
+  ul { margin: 6px 0; padding-left: 22px; }
+  .note {
+    background: #e3f2fd;
+    border-left: 4px solid var(--info);
+    padding: 10px 14px;
+    font-size: 13px;
+    margin: 14px 0;
+  }
+  .good {
+    background: #e8f5e9;
+    border-left: 4px solid var(--ok);
+    padding: 10px 14px;
+    font-size: 13px;
+    margin: 14px 0;
+  }
+  .warn {
+    background: #fff3e0;
+    border-left: 4px solid var(--medium);
+    padding: 10px 14px;
+    font-size: 13px;
+    margin: 14px 0;
+  }
+  .vuln-block { margin-bottom: 34px; page-break-inside: avoid; }
+  .footer {
+    margin-top: 48px;
+    padding-top: 14px;
+    border-top: 1px solid var(--border);
+    color: var(--text-sub);
+    font-size: 12px;
+    text-align: center;
+  }
+  .summary-count { font-size: 20px; font-weight: bold; }
+  @media print {
+    body { background: #fff; }
+    .page { box-shadow: none; margin: 0; padding: 20px 30px; max-width: none; }
+  }
+</style>
+</head>
+<body>
+<div class="page">
+
+<h1>웹 취약점 진단 및 조치 보고서</h1>
+<div class="subtitle">2026-07-07 ZAP 스캔 결과 기반 &nbsp;|&nbsp; 대상: https://10.10.138.237</div>
+
+<table class="meta-table">
+  <tr><th>진단 대상</th><td>https://10.10.138.237 (TTS 웹 콘솔)</td></tr>
+  <tr><th>진단 도구</th><td>OWASP ZAP by Checkmarx (v2.17.0)</td></tr>
+  <tr><th>진단 일시</th><td>2026-07-07 17:55</td></tr>
+  <tr><th>보고서 작성일</th><td>2026-07-07</td></tr>
+  <tr><th>작성자</th><td>QA (devqa3@inca.co.kr)</td></tr>
+</table>
+
+<h2>1. 진단 결과 요약</h2>
+<table>
+  <tr>
+    <th class="center">위험도</th>
+    <th class="center">건수</th>
+    <th>취약점 항목</th>
+  </tr>
+  <tr>
+    <td class="center"><span class="badge b-high">High (높음)</span></td>
+    <td class="center summary-count">0</td>
+    <td>-</td>
+  </tr>
+  <tr>
+    <td class="center"><span class="badge b-medium">Medium (중간)</span></td>
+    <td class="center summary-count">4</td>
+    <td>CSP: form-action 지시자 미정의, CSP: script-src unsafe-eval, CSP: script-src unsafe-inline, CSP: style-src unsafe-inline</td>
+  </tr>
+  <tr>
+    <td class="center"><span class="badge b-low">Low (낮음)</span></td>
+    <td class="center summary-count">3</td>
+    <td>애플리케이션 에러 노출, 내부 IP 노출, Unix Timestamp 노출</td>
+  </tr>
+  <tr>
+    <td class="center"><span class="badge b-info">Informational</span></td>
+    <td class="center summary-count">8</td>
+    <td>URL 내 민감정보 노출 외 7건</td>
+  </tr>
+</table>
+<div class="good">High 위험도 취약점은 발견되지 않았습니다. 본 서버는 <b>Content-Security-Policy 헤더가 이미 적용</b>되어 있으며(<code>frame-ancestors 'none'</code> 포함으로 클릭재킹 방어도 적용됨), Medium 4건은 모두 <b>적용된 CSP 정책의 완성도</b>에 대한 지적입니다.</div>
+<b>현재 적용 중인 CSP 정책</b>
+<pre>default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; worker-src 'self' blob:;
+style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:;
+connect-src 'self'; frame-ancestors 'none'; object-src 'none'; base-uri 'self'</pre>
+
+<h2>2. 취약점 상세 및 조치 방안</h2>
+
+<div class="vuln-block">
+<h3>2.1 <span class="badge b-medium">Medium</span> CSP: form-action 지시자 미정의 (Failure to Define Directive with No Fallback)</h3>
+<table class="detail-table">
+  <tr><th>CWE / WASC</th><td>CWE-693 / WASC-15 (Plugin 10055)</td></tr>
+  <tr><th>발견 건수</th><td>5건</td></tr>
+  <tr><th>발견 위치</th><td><code>https://10.10.138.237</code>, <code>/</code>, <code>/robots.txt</code>, <code>/sitemap.xml</code>, <code>/user/login</code></td></tr>
+  <tr><th>취약점 설명</th><td>CSP의 <code>form-action</code> 지시자는 <code>default-src</code>로 폴백(fallback)되지 않는 지시자입니다. 미정의 시 폼 전송 대상에 제한이 없는 것과 동일하여, XSS 발생 시 로그인 폼 등의 전송 대상을 공격자 서버로 변조하는 데 악용될 수 있습니다.</td></tr>
+  <tr><th>조치 상태</th><td><span class="status">☐ 미조치 → 조치 예정 (설정 추가만으로 즉시 적용 가능)</span></td></tr>
+</table>
+<b>조치 방안</b> — 현재 CSP 정책에 <code>form-action 'self'</code>를 추가합니다.
+<pre>Content-Security-Policy: ...(기존 정책); form-action 'self'</pre>
+</div>
+
+<div class="vuln-block">
+<h3>2.2 <span class="badge b-medium">Medium</span> CSP: script-src unsafe-eval 허용</h3>
+<table class="detail-table">
+  <tr><th>CWE / WASC</th><td>CWE-693 / WASC-15 (Plugin 10055)</td></tr>
+  <tr><th>발견 건수</th><td>5건</td></tr>
+  <tr><th>발견 위치</th><td><code>https://10.10.138.237</code>, <code>/</code>, <code>/robots.txt</code>, <code>/sitemap.xml</code>, <code>/user/login</code></td></tr>
+  <tr><th>취약점 설명</th><td><code>script-src</code>에 <code>'unsafe-eval'</code>이 포함되어 있어 <code>eval()</code>, <code>new Function()</code> 등 문자열 기반 코드 실행이 허용됩니다. XSS 공격 시 임의 코드 실행 경로가 넓어져 CSP의 방어 효과가 약화됩니다.</td></tr>
+  <tr><th>조치 상태</th><td><span class="status">☐ 미조치 → 개발 검토 후 조치 예정</span></td></tr>
+</table>
+<b>조치 방안</b>
+<ul>
+  <li>프론트엔드 코드 및 사용 라이브러리에서 <code>eval()</code>/<code>new Function()</code> 사용처를 확인하고, 제거 가능하면 <code>'unsafe-eval'</code>을 정책에서 삭제합니다.</li>
+  <li>특정 라이브러리(차트, 템플릿 엔진 등)가 필수적으로 요구하는 경우, 해당 라이브러리의 eval-free 빌드로 교체를 검토합니다.</li>
+</ul>
+</div>
+
+<div class="vuln-block">
+<h3>2.3 <span class="badge b-medium">Medium</span> CSP: script-src unsafe-inline 허용</h3>
+<table class="detail-table">
+  <tr><th>CWE / WASC</th><td>CWE-693 / WASC-15 (Plugin 10055)</td></tr>
+  <tr><th>발견 건수</th><td>5건</td></tr>
+  <tr><th>발견 위치</th><td><code>https://10.10.138.237</code>, <code>/</code>, <code>/robots.txt</code>, <code>/sitemap.xml</code>, <code>/user/login</code></td></tr>
+  <tr><th>취약점 설명</th><td><code>script-src</code>에 <code>'unsafe-inline'</code>이 포함되어 있어 인라인 <code>&lt;script&gt;</code> 실행이 허용됩니다. 이는 CSP의 핵심 XSS 방어 기능을 사실상 무력화하는 설정입니다.</td></tr>
+  <tr><th>조치 상태</th><td><span class="status">☐ 미조치 → 개발 검토 후 조치 예정</span></td></tr>
+</table>
+<b>조치 방안</b>
+<ul>
+  <li>인라인 스크립트를 외부 JS 파일로 분리하거나, <b>nonce 또는 hash 기반 허용 방식</b>으로 전환합니다.</li>
+  <li>SPA 초기 구동 스크립트가 인라인으로 삽입되는 구조라면 빌드 설정에서 외부 파일화가 가능한지 확인합니다.</li>
+</ul>
+<pre>script-src 'self' 'nonce-{랜덤값}';   # 페이지 렌더링 시 nonce를 동적 생성하여 인라인 스크립트에 부여</pre>
+</div>
+
+<div class="vuln-block">
+<h3>2.4 <span class="badge b-medium">Medium</span> CSP: style-src unsafe-inline 허용</h3>
+<table class="detail-table">
+  <tr><th>CWE / WASC</th><td>CWE-693 / WASC-15 (Plugin 10055)</td></tr>
+  <tr><th>발견 건수</th><td>5건</td></tr>
+  <tr><th>발견 위치</th><td><code>https://10.10.138.237</code>, <code>/</code>, <code>/robots.txt</code>, <code>/sitemap.xml</code>, <code>/user/login</code></td></tr>
+  <tr><th>취약점 설명</th><td><code>style-src</code>에 <code>'unsafe-inline'</code>이 포함되어 인라인 스타일 삽입이 허용됩니다. 스크립트 대비 직접적인 위험은 낮으나, CSS 인젝션을 통한 데이터 유출(폼 값 추출 등)에 악용될 수 있습니다.</td></tr>
+  <tr><th>조치 상태</th><td><span class="status">☐ 미조치 → 개발 검토 후 조치 예정 (위험 수용 검토 가능)</span></td></tr>
+</table>
+<b>조치 방안</b> — React/antd 기반 SPA는 런타임 인라인 스타일(CSS-in-JS)을 광범위하게 사용하므로 단기 제거가 어려울 수 있습니다. nonce/hash 방식 적용 가능 여부를 검토하고, 불가 시 <b>script-src 계열 조치(2.2, 2.3) 완료를 전제로 위험 수용</b> 판정을 검토합니다.
+</div>
+
+<div class="vuln-block">
+<h3>2.5 <span class="badge b-low">Low</span> 애플리케이션 에러 노출 (Application Error Disclosure)</h3>
+<table class="detail-table">
+  <tr><th>CWE / WASC</th><td>CWE-550 / WASC-13 (Plugin 90022)</td></tr>
+  <tr><th>발견 건수</th><td>1건</td></tr>
+  <tr><th>발견 위치</th><td><code>https://10.10.138.237/tachyon/api/webui/v1/system/setting/disks/space/SERVER_REPOSITORY?sp_code=00263F5D5W</code></td></tr>
+  <tr><th>증거</th><td><code>HTTP/1.1 500</code> (Internal Server Error)</td></tr>
+  <tr><th>취약점 설명</th><td>디스크 용량 조회 API에서 처리되지 않은 예외로 HTTP 500 에러가 발생했습니다. 에러 응답에 스택 트레이스, 파일 경로 등 내부 정보가 포함될 경우 추가 공격에 활용될 수 있습니다.</td></tr>
+  <tr><th>조치 상태</th><td><span class="status">☐ 미조치 → 원인 분석 후 조치 예정</span></td></tr>
+</table>
+<b>조치 방안</b>
+<ul>
+  <li>해당 API의 500 에러 발생 원인을 확인하여 예외 처리를 보완합니다.</li>
+  <li>에러 상세 내용은 서버 로그에만 기록하고, 클라이언트에는 일반화된 에러 메시지와 추적용 에러 ID만 반환하도록 공통 에러 핸들러를 적용합니다.</li>
+</ul>
+</div>
+
+<div class="vuln-block">
+<h3>2.6 <span class="badge b-low">Low</span> 내부 IP 주소 노출 (Private IP Disclosure)</h3>
+<table class="detail-table">
+  <tr><th>CWE / WASC</th><td>CWE-497 / WASC-13 (Plugin 2)</td></tr>
+  <tr><th>발견 건수</th><td>3건</td></tr>
+  <tr><th>발견 위치</th><td>
+    <code>https://10.10.138.237/shared-wUVxxDMpXeCtSudliY54ZCtbM_.6f7fb45b.async.js</code><br>
+    <code>https://10.10.138.237/tachyon/api/webui/v2/console/user/info?userId=admin01&amp;...</code><br>
+    <code>https://10.10.138.237/umi.4b7ea556.js</code>
+  </td></tr>
+  <tr><th>노출 정보</th><td>
+    <code>10.10.136.92</code> (JS 번들)<br>
+    <code>192.168.4.196</code> (user/info API 응답)<br>
+    <code>10.1.9.34</code>, <code>10.8.1.1</code> (JS 번들)
+  </td></tr>
+  <tr><th>취약점 설명</th><td>HTTP 응답 본문에 사설 IP 주소가 포함되어 있어, 공격자가 내부 네트워크 구조를 파악하는 데 활용될 수 있습니다.</td></tr>
+  <tr><th>조치 상태</th><td><span class="status">☐ 미조치 → 검토 후 조치 예정</span></td></tr>
+</table>
+<b>조치 방안</b>
+<ul>
+  <li><code>user/info</code> API 응답: 사용자 정보 응답에 포함된 내부 IP(192.168.4.196)가 업무상 필요한지 검토하고, 불필요 시 응답 필드에서 제거합니다.</li>
+  <li>JS 번들(<code>shared-*.js</code>, <code>umi.*.js</code>): 프론트엔드 빌드 산출물에 하드코딩된 내부 IP를 제거하고, 환경변수 또는 설정 파일로 분리합니다. (10.10.138.230 서버와 동일한 번들 이슈로 확인됨 — 공통 조치 필요)</li>
+</ul>
+</div>
+
+<div class="vuln-block">
+<h3>2.7 <span class="badge b-low">Low</span> Unix Timestamp 노출 (Timestamp Disclosure)</h3>
+<table class="detail-table">
+  <tr><th>CWE / WASC</th><td>CWE-497 / WASC-13 (Plugin 10096)</td></tr>
+  <tr><th>발견 건수</th><td>Systemic (다수)</td></tr>
+  <tr><th>발견 위치</th><td><code>shared-*.async.js</code>, <code>t__plugin-layout__Layout.f9434ca0.async.js</code> 등 JS 번들 파일</td></tr>
+  <tr><th>노출 정보</th><td><code>1597334677</code>(2020-08-14), <code>1508970993</code>(2017-10-26), <code>1555081692</code>(2019-04-13) 등</td></tr>
+  <tr><th>취약점 설명</th><td>JS 파일 내에 Unix Timestamp 형태의 숫자가 포함되어 있습니다. 발견된 값들은 10.10.138.230 진단 결과와 동일한 값으로, 빌드 시점과 무관한 라이브러리 내부 상수(해시 시드 등)일 가능성이 높습니다.</td></tr>
+  <tr><th>조치 상태</th><td><span class="status">☐ 미조치 → 오탐 여부 확인 예정</span></td></tr>
+</table>
+<b>조치 방안</b> — 해당 타임스탬프가 민감한 정보(빌드 시각, 세션 관련 값 등)가 아닌지 수동 확인합니다. 프론트엔드 번들 내 라이브러리 상수로 확인될 경우 <b>오탐(False Positive)으로 판정하고 위험 수용</b> 처리 가능합니다.
+</div>
+
+<h2>3. 정보성(Informational) 항목</h2>
+<table>
+  <tr>
+    <th class="center">#</th>
+    <th>항목</th>
+    <th class="center">건수</th>
+    <th>검토 의견</th>
+  </tr>
+  <tr>
+    <td class="center">1</td>
+    <td>Authentication Request Identified</td>
+    <td class="center">1</td>
+    <td>ZAP 인증 자동탐지 정보로 조치 불필요</td>
+  </tr>
+  <tr>
+    <td class="center">2</td>
+    <td>Information Disclosure - Browser localStorage</td>
+    <td class="center">7</td>
+    <td><code>user_id=admin01</code>, <code>sp_code=00263F5D5W</code> 등이 localStorage에 저장됨. <b>XSS 발생 시 탈취 가능하므로 민감 값의 저장 최소화 검토 권장</b></td>
+  </tr>
+  <tr>
+    <td class="center">3</td>
+    <td>Information Disclosure - Browser sessionStorage</td>
+    <td class="center">1</td>
+    <td><code>user_id=admin01</code> 저장. 위와 동일 검토 권장</td>
+  </tr>
+  <tr>
+    <td class="center">4</td>
+    <td><b>Information Disclosure - Sensitive Information in URL</b></td>
+    <td class="center">3</td>
+    <td><code>checkPwChange</code>, <code>getAlarmList</code>, <code>user/info</code> API에서 <code>user_id</code>, <code>sp_code</code>가 GET 쿼리스트링으로 전달됨. <b>웹서버/프록시 로그에 사용자 식별정보가 남으므로 POST Body 또는 헤더 전달 방식으로 개선 권장</b> (10.10.138.230과 동일 이슈)</td>
+  </tr>
+  <tr>
+    <td class="center">5</td>
+    <td>Modern Web Application</td>
+    <td class="center">5</td>
+    <td>SPA 구조 안내 정보로 조치 불필요</td>
+  </tr>
+  <tr>
+    <td class="center">6</td>
+    <td>Re-examine Cache-control Directives</td>
+    <td class="center">Systemic</td>
+    <td>주요 페이지에 <code>no-store</code>가 이미 적용되어 있음(증거 확인). 인증 후 API 응답까지 적용 여부 확인 권장</td>
+  </tr>
+  <tr>
+    <td class="center">7</td>
+    <td>Session Management Response Identified</td>
+    <td class="center">2</td>
+    <td><code>gettoken</code> 응답의 <code>jwtToken</code> 쿠키/<code>access_token</code> 탐지 정보. 조치 불필요 (쿠키의 <code>HttpOnly</code>, <code>Secure</code>, <code>SameSite</code> 속성 설정 여부는 별도 확인 권장)</td>
+  </tr>
+  <tr>
+    <td class="center">8</td>
+    <td>Verification Request Identified</td>
+    <td class="center">1</td>
+    <td>ZAP 세션 검증용 정보로 조치 불필요</td>
+  </tr>
+</table>
+<div class="note">Mozilla CDN(<code>*.cdn.mozilla.net</code>, <code>firefox.settings.services.mozilla.com</code>) 관련 통계는 스캔에 사용된 Firefox 브라우저 자체 트래픽으로, 진단 대상과 무관하여 제외하였습니다.</div>
+
+<h2>4. 조치 계획 요약</h2>
+<table>
+  <tr>
+    <th class="center">우선순위</th>
+    <th>취약점</th>
+    <th class="center">위험도</th>
+    <th>조치 방법</th>
+    <th class="center">담당</th>
+    <th class="center">목표일</th>
+    <th class="center">상태</th>
+  </tr>
+  <tr>
+    <td class="center">1</td>
+    <td>CSP form-action 미정의</td>
+    <td class="center"><span class="badge b-medium">Medium</span></td>
+    <td>CSP에 <code>form-action 'self'</code> 추가</td>
+    <td class="center">인프라/서버</td>
+    <td class="center">-</td>
+    <td class="center"><span class="status">조치 예정</span></td>
+  </tr>
+  <tr>
+    <td class="center">2</td>
+    <td>애플리케이션 에러 노출</td>
+    <td class="center"><span class="badge b-low">Low</span></td>
+    <td>500 에러 원인 분석, 공통 에러 핸들러 적용</td>
+    <td class="center">개발</td>
+    <td class="center">-</td>
+    <td class="center"><span class="status">조치 예정</span></td>
+  </tr>
+  <tr>
+    <td class="center">3</td>
+    <td>CSP script-src unsafe-eval</td>
+    <td class="center"><span class="badge b-medium">Medium</span></td>
+    <td>eval 사용처 확인 후 정책에서 제거</td>
+    <td class="center">개발</td>
+    <td class="center">-</td>
+    <td class="center"><span class="status">검토 중</span></td>
+  </tr>
+  <tr>
+    <td class="center">4</td>
+    <td>CSP script-src unsafe-inline</td>
+    <td class="center"><span class="badge b-medium">Medium</span></td>
+    <td>인라인 스크립트 외부화 또는 nonce 적용</td>
+    <td class="center">개발</td>
+    <td class="center">-</td>
+    <td class="center"><span class="status">검토 중</span></td>
+  </tr>
+  <tr>
+    <td class="center">5</td>
+    <td>CSP style-src unsafe-inline</td>
+    <td class="center"><span class="badge b-medium">Medium</span></td>
+    <td>nonce 적용 검토, 불가 시 위험 수용 판정</td>
+    <td class="center">개발</td>
+    <td class="center">-</td>
+    <td class="center"><span class="status">검토 중</span></td>
+  </tr>
+  <tr>
+    <td class="center">6</td>
+    <td>내부 IP 노출</td>
+    <td class="center"><span class="badge b-low">Low</span></td>
+    <td>API 응답 필드 검토, JS 번들 하드코딩 제거</td>
+    <td class="center">개발</td>
+    <td class="center">-</td>
+    <td class="center"><span class="status">검토 중</span></td>
+  </tr>
+  <tr>
+    <td class="center">7</td>
+    <td>URL 내 민감정보 (user_id)</td>
+    <td class="center"><span class="badge b-info">Info</span></td>
+    <td>GET 쿼리 → POST/헤더 전달 개선</td>
+    <td class="center">개발</td>
+    <td class="center">-</td>
+    <td class="center"><span class="status">검토 중</span></td>
+  </tr>
+  <tr>
+    <td class="center">8</td>
+    <td>Timestamp 노출</td>
+    <td class="center"><span class="badge b-low">Low</span></td>
+    <td>오탐 여부 확인 후 위험 수용 판정</td>
+    <td class="center">개발</td>
+    <td class="center">-</td>
+    <td class="center"><span class="status">확인 중</span></td>
+  </tr>
+</table>
+<div class="note"><b>권장 조치 순서</b>: 1번(form-action)은 CSP 정책 문자열에 지시자 하나만 추가하면 되므로 즉시 조치하고, 2번(500 에러)은 원인 분석과 함께 조기 조치합니다. 3~5번 CSP 강화는 SPA 프레임워크(Umi/React) 의존성 검토가 필요하므로 개발 일정에 반영하되, <code>Content-Security-Policy-Report-Only</code> 헤더로 사전 영향도를 검증합니다. 6~7번은 10.10.138.230 서버와 공통된 애플리케이션 이슈이므로 함께 조치합니다.<br><br>
+조치 완료 후 <b>ZAP 재스캔을 수행하여 해당 항목이 재발견되지 않는지 확인</b>하는 것으로 조치를 종결합니다.</div>
+
+<div class="footer">
+본 보고서는 2026-07-07 ZAP 자동 스캔 결과(2026-07-07-ZAP-Report-10.10.138.237)를 기반으로 작성되었습니다.
+</div>
+
+</div>
+</body>
+</html>
