@@ -1246,12 +1246,16 @@ describe(`${MODE} E2E 자동화 테스트`, () => {
     const runContextMenuAction = (itemIndex, desc, needLeftClick = false) =>
       cy.runContextMenuAction(itemIndex, desc, { needLeftClick });
 
+    // 컨텍스트 메뉴 항목이 동작하려면 대상 행을 먼저 좌클릭해 선택해야 하므로
+    // 허용/차단 모두 needLeftClick: true (우클릭 전 좌클릭 수행)
     const runAllowAction = (desc) =>
-      cy.runConfirmContextMenuAction(':nth-child(1) > .react-contexify__item__content', desc);
+      cy.runConfirmContextMenuAction(':nth-child(1) > .react-contexify__item__content', desc, {
+        needLeftClick: true,
+      });
 
     const runBlockAction = (desc) =>
       cy.runConfirmContextMenuAction(':nth-child(2) > .react-contexify__item__content', desc, {
-        needLeftClick: false,
+        needLeftClick: true,
       });
 
     it('10-1) 현황 > 매체제어 > 일반정보 페이지 진입 및 매체제어 업데이트 팝업 창 확인', () => {
