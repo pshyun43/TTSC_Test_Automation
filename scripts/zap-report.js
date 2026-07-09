@@ -35,6 +35,44 @@ const RISK_ORDER = { high: 3, medium: 2, low: 1, informational: 0, off: -1 };
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+// 대상 앱 정보 (env로 재정의 가능) — 보고서 표지에 사용
+const TARGET_NAME = process.env.ZAP_TARGET_NAME || "웹 콘솔";
+const TARGET_URL = process.env.ZAP_TARGET || process.env.ZAP_REPORT_TARGET || "";
+
+// ZAP 경보명 → 한글 라벨/해설. 없는 항목은 ZAP 원문(영문 name/description)으로 자동 대체.
+//  ko: 한글 항목명 / note: 짧은 조치·해설 / fp: 오탐 가능성 높음(참고 문구 부기)
+const ALERT_KO = {
+  "Content Security Policy (CSP) Header Not Set":
+    { ko: "콘텐츠 보안 정책(CSP) 헤더 미설정", note: "응답에 Content-Security-Policy 헤더 추가(default-src 'self'부터 점진 강화)로 XSS 심층 방어." },
+  "Missing Anti-clickjacking Header":
+    { ko: "클릭재킹 방지 헤더 누락", note: "모든 응답에 X-Frame-Options: SAMEORIGIN(또는 CSP frame-ancestors 'self') 설정." },
+  "Strict-Transport-Security Header Not Set":
+    { ko: "HSTS 헤더 미설정", note: "Strict-Transport-Security: max-age=31536000; includeSubDomains 추가로 HTTPS 강제." },
+  "X-Content-Type-Options Header Missing":
+    { ko: "콘텐츠 타입 스니핑 방지 누락", note: "응답에 X-Content-Type-Options: nosniff 추가." },
+  "Private IP Disclosure":
+    { ko: "사설 IP 노출", note: "불필요하게 노출되는 내부 인프라 IP만 선별 검토.", fp: true },
+  "Timestamp Disclosure - Unix":
+    { ko: "타임스탬프 노출(Unix)", note: "서버 내부 시각이 불필요하게 노출되는지 표본 확인.", fp: true },
+  "Information Disclosure - Sensitive Information in URL":
+    { ko: "URL 내 민감정보 노출", note: "로그인/토큰 등 민감 값을 URL 쿼리스트링 대신 요청 본문(POST body)으로 전송." },
+  "Re-examine Cache-control Directives":
+    { ko: "캐시 제어 지시자 점검", note: "민감 페이지에 Cache-Control: no-store 적용 여부 점검." },
+  "Retrieved from Cache":
+    { ko: "캐시에서 반환됨", note: "정보성 — 캐시 응답 확인(조치 대체로 불필요)." },
+  "Modern Web Application":
+    { ko: "모던 웹 애플리케이션(SPA)", note: "정보성 — SPA 특성 안내(조치 불필요)." },
+  "Authentication Request Identified":
+    { ko: "인증 요청 식별", note: "정보성 — 인증 요청 흐름 식별(정상)." },
+  "Session Management Response Identified":
+    { ko: "세션 관리 응답 식별", note: "정보성 — 세션 관리 응답 식별(정상)." },
+};
+
+const esc = (s) =>
+  String(s == null ? "" : s)
+    .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+
 // ZAP REST API 호출 (Node18+ 내장 fetch 사용)
 async function zap(endpoint, params = {}) {
   const url = new URL(`${ZAP_API}${endpoint}`);
@@ -62,6 +100,125 @@ async function waitActiveScan(scanId) {
     await sleep(3000);
   }
   process.stdout.write("\n");
+}
+
+// 스타일 한글 HTML 보고서 생성 (브라우저에서 열고 인쇄 시 PDF로 저장 가능)
+function buildStyledReport({ version, summary, groups, activeScan, generatedAt }) {
+  const RISK_KO = { High: "High", Medium: "Medium", Low: "Low", Informational: "Informational" };
+  const BADGE = { High: "b-high", Medium: "b-med", Low: "b-low", Informational: "b-info" };
+  const order = ["High", "Medium", "Low", "Informational"];
+  const sorted = [...groups].sort(
+    (a, b) => RISK_ORDER[b.risk.toLowerCase()] - RISK_ORDER[a.risk.toLowerCase()] || b.count - a.count
+  );
+  const total = summary.High + summary.Medium + summary.Low + summary.Informational;
+
+  const findingCard = (g) => {
+    const meta = ALERT_KO[g.name] || {};
+    const title = meta.ko || g.name;
+    const note = meta.note || g.solution || "";
+    const urls = [...g.urls];
+    const shown = urls.slice(0, 6).map((u) => `<li>${esc(u)}</li>`).join("");
+    const more = urls.length > 6 ? `<li class="more">… 외 ${urls.length - 6}건</li>` : "";
+    const idBits = [g.cweid && `CWE-${esc(g.cweid)}`, g.pluginId && `Plugin ${esc(g.pluginId)}`]
+      .filter(Boolean).join(" · ");
+    return `
+    <div class="finding">
+      <div class="fh">
+        <span class="badge ${BADGE[g.risk] || "b-info"}">${g.risk.toUpperCase()}</span>
+        <span class="ft">${esc(title)}</span>
+        <span class="fmeta">${idBits}</span>
+      </div>
+      <dl>
+        <dt>설명</dt><dd>${esc((g.description || "").trim()) || "—"}</dd>
+        <dt>영향 범위</dt><dd>${g.count}건 · ${urls.length}개 URL${meta.fp ? ' <b class="fp">(오탐 가능성 높음 — 표본 확인 권장)</b>' : ""}</dd>
+        <dt>대상</dt><dd><ul class="urls">${shown}${more}</ul></dd>
+      </dl>
+      ${note ? `<div class="fix"><b>조치</b> — ${esc(note)}</div>` : ""}
+    </div>`;
+  };
+
+  const sections = order
+    .filter((r) => sorted.some((g) => g.risk === r))
+    .map((r) => {
+      const cards = sorted.filter((g) => g.risk === r).map(findingCard).join("");
+      return `<h2><span class="no">${RISK_KO[r]}</span></h2>${cards}`;
+    })
+    .join("");
+
+  return `<!doctype html><html lang="ko"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${esc(TARGET_NAME)} 보안 점검 보고서 — OWASP ZAP</title>
+<style>
+:root{--paper:#fff;--ground:#f4f6f9;--ink:#1a2433;--muted:#5a6b80;--faint:#8595a8;--line:#e2e8f0;--line-2:#cdd6e2;--accent:#c25a1c;--accent-soft:#fbeee3;--high:#c0392b;--med:#d9822b;--low:#e0b83a;--info:#5a7d9a;--sans:"Pretendard","Segoe UI",system-ui,-apple-system,"Malgun Gothic",sans-serif;--mono:"Consolas","Menlo",monospace;}
+@media(prefers-color-scheme:dark){:root{--paper:#161d27;--ground:#0f151d;--ink:#e7edf4;--muted:#a3b2c4;--faint:#6f8098;--line:#28323f;--line-2:#39485a;--accent:#e8823c;--accent-soft:#2a1f16;}}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--ground);color:var(--ink);font-family:var(--sans);line-height:1.6;padding:32px 16px;-webkit-font-smoothing:antialiased}
+.page{max-width:900px;margin:0 auto;background:var(--paper);border:1px solid var(--line);border-radius:12px;padding:52px 58px;box-shadow:0 20px 60px -34px rgba(0,0,0,.5)}
+header{border-bottom:3px solid var(--accent);padding-bottom:20px;margin-bottom:30px}
+.eyebrow{font-family:var(--mono);font-size:12px;letter-spacing:.2em;text-transform:uppercase;color:var(--accent);font-weight:700}
+h1{font-size:28px;line-height:1.2;margin-top:10px;letter-spacing:-.02em;font-weight:800}
+.meta{display:flex;flex-wrap:wrap;gap:6px 26px;margin-top:14px;font-size:13px;color:var(--muted);font-family:var(--mono)}
+.meta b{color:var(--ink);font-weight:600}
+h2{font-size:15px;margin:34px 0 4px;letter-spacing:.02em}
+h2 .no{font-family:var(--mono);color:var(--accent);font-weight:700}
+.tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:18px 0}
+.tile{border:1px solid var(--line);border-radius:10px;padding:15px 12px;text-align:center;background:var(--ground)}
+.tile .n{font-size:32px;font-weight:800;font-family:var(--mono);line-height:1}
+.tile .l{font-size:12px;margin-top:7px;color:var(--muted)}
+.tile.high .n{color:var(--high)}.tile.med .n{color:var(--med)}.tile.low .n{color:var(--low)}.tile.info .n{color:var(--info)}
+.callout{background:var(--accent-soft);border:1px solid var(--line-2);border-left:3px solid var(--accent);border-radius:8px;padding:13px 17px;margin:14px 0;font-size:13.5px}
+.finding{border:1px solid var(--line);border-radius:10px;padding:16px 19px;margin:14px 0}
+.fh{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.ft{font-size:15.5px;font-weight:700}
+.fmeta{font-family:var(--mono);font-size:11px;color:var(--faint);margin-left:auto}
+.badge{display:inline-block;font-family:var(--mono);font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px;color:#fff}
+.b-high{background:var(--high)}.b-med{background:var(--med)}.b-low{background:var(--low);color:#463c10}.b-info{background:var(--info)}
+dl{display:grid;grid-template-columns:84px 1fr;gap:5px 14px;margin-top:11px;font-size:13.5px}
+dt{color:var(--muted);font-weight:600}dd{color:var(--ink)}
+.fp{color:var(--accent)}
+.urls{list-style:none;display:flex;flex-direction:column;gap:2px}
+.urls li{font-family:var(--mono);font-size:12px;color:var(--muted);word-break:break-all}
+.urls li.more{color:var(--faint)}
+.fix{margin-top:10px;padding:9px 13px;background:var(--ground);border-radius:7px;font-size:13.5px}
+.fix b{color:var(--accent)}
+footer{margin-top:40px;padding-top:16px;border-top:1px solid var(--line);font-size:12px;color:var(--faint);font-family:var(--mono);display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px}
+@media print{body{background:#fff;padding:0}.page{box-shadow:none;border:none;border-radius:0;max-width:none;padding:22px 26px}.finding,.tile{break-inside:avoid}}
+@media(max-width:640px){.page{padding:30px 20px}.tiles{grid-template-columns:repeat(2,1fr)}dl{grid-template-columns:1fr}h1{font-size:23px}}
+</style></head><body>
+<div class="page">
+  <header>
+    <div class="eyebrow">Security Assessment · OWASP ZAP</div>
+    <h1>${esc(TARGET_NAME)} 보안 취약점 점검 보고서</h1>
+    <div class="meta">
+      ${TARGET_URL ? `<span>대상 <b>${esc(TARGET_URL)}</b></span>` : ""}
+      <span>점검일 <b>${esc((generatedAt || "").slice(0, 10))}</b></span>
+      <span>도구 <b>OWASP ZAP ${esc(version)}</b></span>
+      <span>방식 <b>${activeScan ? "Active + Passive" : "Passive"} Scan</b></span>
+    </div>
+  </header>
+
+  <h2><span class="no">요약</span> — 위험도별 발견 건수</h2>
+  <div class="tiles">
+    <div class="tile high"><div class="n">${summary.High}</div><div class="l">High</div></div>
+    <div class="tile med"><div class="n">${summary.Medium}</div><div class="l">Medium</div></div>
+    <div class="tile low"><div class="n">${summary.Low}</div><div class="l">Low</div></div>
+    <div class="tile info"><div class="n">${summary.Informational}</div><div class="l">Informational</div></div>
+  </div>
+  <div class="callout">
+    Cypress E2E 테스트가 인증 상태로 전 화면을 순회하며 발생시킨 트래픽을 OWASP ZAP이
+    ${activeScan ? "능동(active) + 수동(passive)" : "수동(passive)"} 방식으로 분석했다.
+    총 <b>${total}건</b>(High ${summary.High} · Medium ${summary.Medium} · Low ${summary.Low} · Info ${summary.Informational})이 확인되었다.
+    ${activeScan ? "" : "주입형 취약점(SQLi·XSS 등)은 passive 범위에서 미검증이며, active scan을 스테이징에서 별도 수행해야 한다."}
+  </div>
+
+  ${sections || '<div class="callout">발견된 경보가 없습니다.</div>'}
+
+  <footer>
+    <span>Generated from OWASP ZAP ${esc(version)} · Cypress E2E 트래픽 기반 · 자동 생성</span>
+    <span>${esc(generatedAt)}</span>
+  </footer>
+</div>
+</body></html>`;
 }
 
 async function main() {
@@ -100,9 +257,17 @@ async function main() {
   for (const a of alerts) {
     summary[a.risk] = (summary[a.risk] || 0) + 1;
     const key = `${a.risk}|${a.alert}`;
-    if (!byName[key]) byName[key] = { risk: a.risk, name: a.alert, count: 0, urls: new Set() };
+    if (!byName[key]) {
+      byName[key] = {
+        risk: a.risk, name: a.alert, count: 0, urls: new Set(),
+        // 스타일 보고서용 상세 필드 (인스턴스 간 동일 → 첫 값 사용)
+        description: a.description || "", solution: a.solution || "",
+        reference: a.reference || "", cweid: a.cweid || "", wascid: a.wascid || "",
+        pluginId: a.pluginId || "",
+      };
+    }
     byName[key].count += 1;
-    byName[key].urls.add(a.url);
+    if (a.url) byName[key].urls.add(a.url);
   }
 
   console.log("\n===== ZAP 스캔 결과 요약 =====");
@@ -134,7 +299,20 @@ async function main() {
       2
     )
   );
-  console.log(`\n리포트 저장: ${OUT_DIR}/zap-report.html, zap-report.json`);
+  // 스타일 한글 보고서 (요약 타일 + 항목별 조치) 자동 생성
+  const styled = buildStyledReport({
+    version,
+    summary,
+    groups: Object.values(byName),
+    activeScan: DO_ACTIVE,
+    generatedAt: new Date().toISOString(),
+  });
+  fs.writeFileSync(path.join(OUT_DIR, "zap-report-styled.html"), styled);
+
+  console.log(`\n리포트 저장:`);
+  console.log(`  ${OUT_DIR}/zap-report-styled.html   ← 한글 요약 보고서 (인쇄→PDF 가능)`);
+  console.log(`  ${OUT_DIR}/zap-report.html          ← ZAP 원본 상세 리포트`);
+  console.log(`  ${OUT_DIR}/zap-report.json          ← 기계 판독용`);
 
   // 6) 임계 위험도 초과 시 CI 실패 처리
   if (FAIL_ON !== "off") {

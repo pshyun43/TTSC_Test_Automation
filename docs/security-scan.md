@@ -60,6 +60,25 @@ docker rm -f ttsc-zap
 자기 상류 트래픽을 ZAP으로 흘려보내므로 브라우저 제어 채널은 그대로 유지된다.
 자체 서명 인증서 때문에 `NODE_TLS_REJECT_UNAUTHORIZED=0`이 필요하다.
 
+## 생성되는 리포트
+
+`node scripts/zap-report.js` 실행 시 `cypress/results/`에 세 파일이 자동 저장된다.
+
+| 파일 | 용도 |
+|---|---|
+| `zap-report-styled.html` | **한글 요약 보고서** — 위험도 타일 + 항목별 설명·대상·조치. 브라우저로 열고 인쇄(Ctrl+P)하면 PDF로 저장 |
+| `zap-report.html` | ZAP 원본 상세 리포트 |
+| `zap-report.json` | CI/사후 분석용 기계 판독 데이터 |
+
+한글 보고서는 경보명을 `scripts/zap-report.js`의 `ALERT_KO` 사전으로 한글화하고
+조치 문구를 붙인다. 사전에 없는 새 경보는 ZAP 원문(영문)으로 자동 대체되므로,
+자주 나오는 항목만 사전에 추가하면 된다. 표지 문구는 env로 조정한다:
+
+```
+ZAP_TARGET_NAME="TTS 웹 콘솔"   # 보고서 제목의 대상 이름
+ZAP_TARGET="https://10.10.138.230"  # 표지에 표시할 대상 URL
+```
+
 ## GitHub Actions 실행
 
 `.github/workflows/security-zap.yml` (self-hosted 러너, 내부망 접근).
