@@ -157,6 +157,20 @@ const EXTRA_EXTERNAL = (process.env.ZAP_EXCLUDE_HOSTS || "")
   .split(",").map((s) => s.trim()).filter(Boolean);
 const EXTERNAL_HOSTS = [...DEFAULT_EXTERNAL, ...EXTRA_EXTERNAL];
 
+// 수동 재현으로 오탐(False Positive) 확정된 경보를 리포트에서 제외.
+// 데몬(headless) 모드는 GUI의 "Mark as False Positive"가 없으므로 여기서 관리한다.
+// 경보명(예: "Path Traversal") 또는 Plugin ID(예: "6") 로 지정. 스캔을 새로 해도 유지됨.
+// 아래 배열에 직접 추가하거나, 실행 시 ZAP_FALSE_POSITIVES="Path Traversal,6" 로 지정.
+const FALSE_POSITIVES = [
+  // "Path Traversal",   // getFunctionInfo sp_code — 재현 결과 ACCESS_DENIED(오탐 확정), 필요 시 주석 해제
+];
+const FP_LIST = [
+  ...FALSE_POSITIVES,
+  ...(process.env.ZAP_FALSE_POSITIVES || "").split(",").map((s) => s.trim()).filter(Boolean),
+];
+const isFalsePositive = (a) =>
+  FP_LIST.some((fp) => fp === a.alert || fp === String(a.pluginId));
+
 const hostOf = (u) => {
   try { return new URL(u).hostname; } catch { return ""; }
 };
@@ -409,9 +423,13 @@ async function main() {
   // 4) 경보(alert) 요약 수집
   const { alerts: rawAlerts } = await zap("/JSON/alert/view/alerts/", { start: "0", count: "9999" });
   // 제품 취약점이 아닌 외부 도메인(구글/안드로이드 등) 경보 제외
-  const alerts = rawAlerts.filter((a) => !isExternalUrl(a.url));
-  const excludedCount = rawAlerts.length - alerts.length;
-  if (excludedCount > 0) console.log(`외부 도메인 경보 ${excludedCount}건 제외(구글/안드로이드 등)`);
+  const afterExternal = rawAlerts.filter((a) => !isExternalUrl(a.url));
+  const externalExcluded = rawAlerts.length - afterExternal.length;
+  if (externalExcluded > 0) console.log(`외부 도메인 경보 ${externalExcluded}건 제외(구글/안드로이드 등)`);
+  // 오탐 확정 경보 제외 (FALSE_POSITIVES / ZAP_FALSE_POSITIVES)
+  const alerts = afterExternal.filter((a) => !isFalsePositive(a));
+  const fpExcluded = afterExternal.length - alerts.length;
+  if (fpExcluded > 0) console.log(`오탐 확정 경보 ${fpExcluded}건 제외(FALSE_POSITIVES)`);
   const summary = { High: 0, Medium: 0, Low: 0, Informational: 0 };
   const byName = {};
   for (const a of alerts) {

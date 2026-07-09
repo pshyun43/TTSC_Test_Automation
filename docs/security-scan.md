@@ -95,11 +95,26 @@ ZAP_TARGET="https://10.10.138.230"  # 표지에 표시할 대상 URL
 |---|---|---|
 | `HTTP_PROXY` / `HTTPS_PROXY` | 설정 시 Cypress 상류 트래픽이 이 프록시(ZAP)를 통과 | (미설정) |
 | `NODE_TLS_REJECT_UNAUTHORIZED` | `0` 이면 ZAP 자체 서명 인증서를 통과 (스캔 시 필요) | (미설정) |
+| `ZAP_FALSE_POSITIVES` | 오탐 확정 경보를 리포트에서 제외 (경보명 또는 Plugin ID, 쉼표 구분) | (없음) |
 | `ZAP_API` | 리포트 스크립트가 호출할 ZAP 데몬 주소 | `http://localhost:8090` |
 | `ZAP_API_KEY` | ZAP api.key | (없음) |
 | `ZAP_FAIL_ON` | 이 위험도 이상 발견 시 종료코드 1 (High/Medium/Low/Off) | `Off` |
 | `ZAP_ACTIVE_SCAN` | `1` 이면 active scan 수행 | (미설정) |
 | `ZAP_TARGET` | active scan 대상 base URL | (없음) |
+
+## 오탐(False Positive) 제외
+
+데몬(headless) 모드는 ZAP GUI의 "Mark as False Positive"를 쓸 수 없다. 수동 재현으로
+오탐 확정된 경보는 `scripts/zap-report.js`의 `FALSE_POSITIVES` 배열에 추가하거나
+실행 시 `ZAP_FALSE_POSITIVES` 로 지정해 리포트에서 제외한다(경보명 또는 Plugin ID).
+스크립트에 기록하므로 스캔을 새로 해도(컨테이너 재생성 후에도) 유지된다.
+
+```powershell
+# 일회성 — 이번 실행만 제외
+$env:ZAP_FALSE_POSITIVES="Path Traversal,6"
+node scripts/zap-report.js
+```
+영구 제외는 `FALSE_POSITIVES` 배열에 항목을 추가하고 커밋한다.
 
 ## 주의사항
 
