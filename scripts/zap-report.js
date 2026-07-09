@@ -39,33 +39,57 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const TARGET_NAME = process.env.ZAP_TARGET_NAME || "웹 콘솔";
 const TARGET_URL = process.env.ZAP_TARGET || process.env.ZAP_REPORT_TARGET || "";
 
-// ZAP 경보명 → 한글 라벨/해설. 없는 항목은 ZAP 원문(영문 name/description)으로 자동 대체.
-//  ko: 한글 항목명 / note: 짧은 조치·해설 / fp: 오탐 가능성 높음(참고 문구 부기)
+// ZAP 경보명 → 한글 라벨/설명/조치. 없는 항목은 ZAP 원문(영문 name/description)으로 자동 대체.
+//  ko: 한글 항목명 / desc: 한글 설명 / note: 짧은 조치 / fp: 오탐 가능성 높음(참고 문구 부기)
 const ALERT_KO = {
   "Content Security Policy (CSP) Header Not Set":
-    { ko: "콘텐츠 보안 정책(CSP) 헤더 미설정", note: "응답에 Content-Security-Policy 헤더 추가(default-src 'self'부터 점진 강화)로 XSS 심층 방어." },
+    { ko: "콘텐츠 보안 정책(CSP) 헤더 미설정",
+      desc: "응답에 Content-Security-Policy 헤더가 없다. CSP는 스크립트·리소스의 허용 출처를 선언해 XSS·데이터 주입 공격을 브라우저 단에서 차단하는 방어 계층으로, 미설정 시 이 심층 방어가 동작하지 않는다.",
+      note: "응답에 Content-Security-Policy 헤더 추가(default-src 'self'부터 점진 강화)로 XSS 심층 방어." },
   "Missing Anti-clickjacking Header":
-    { ko: "클릭재킹 방지 헤더 누락", note: "모든 응답에 X-Frame-Options: SAMEORIGIN(또는 CSP frame-ancestors 'self') 설정." },
+    { ko: "클릭재킹 방지 헤더 누락",
+      desc: "응답에 X-Frame-Options 또는 CSP frame-ancestors 지시자가 없어 페이지가 외부 사이트의 iframe에 삽입될 수 있다. 공격자가 화면을 투명 프레임으로 덮어 사용자의 클릭을 가로챌 수 있다(클릭재킹).",
+      note: "모든 응답에 X-Frame-Options: SAMEORIGIN(또는 CSP frame-ancestors 'self') 설정." },
   "Strict-Transport-Security Header Not Set":
-    { ko: "HSTS 헤더 미설정", note: "Strict-Transport-Security: max-age=31536000; includeSubDomains 추가로 HTTPS 강제." },
+    { ko: "HSTS 헤더 미설정",
+      desc: "Strict-Transport-Security(HSTS) 헤더가 없어 브라우저에 HTTPS 강제가 각인되지 않는다. 최초 접속이나 http 링크 클릭 시 평문 통신·중간자 공격에 노출될 여지가 있다.",
+      note: "Strict-Transport-Security: max-age=31536000; includeSubDomains 추가로 HTTPS 강제." },
   "X-Content-Type-Options Header Missing":
-    { ko: "콘텐츠 타입 스니핑 방지 누락", note: "응답에 X-Content-Type-Options: nosniff 추가." },
+    { ko: "콘텐츠 타입 스니핑 방지 누락",
+      desc: "X-Content-Type-Options: nosniff 헤더가 없어 브라우저가 응답의 콘텐츠 타입을 임의로 추측(MIME 스니핑)할 수 있다. 이로 인해 파일이 의도와 다르게 해석될 위험이 있다.",
+      note: "응답에 X-Content-Type-Options: nosniff 추가." },
   "Private IP Disclosure":
-    { ko: "사설 IP 노출", note: "불필요하게 노출되는 내부 인프라 IP만 선별 검토.", fp: true },
+    { ko: "사설 IP 노출",
+      desc: "응답 본문 또는 URL에 사설 IP(10.x·172.x·192.168.x)가 포함되어 있다. 내부 시스템을 겨냥한 추가 공격에 힌트가 될 수 있다.",
+      note: "불필요하게 노출되는 내부 인프라 IP만 선별 검토.", fp: true },
   "Timestamp Disclosure - Unix":
-    { ko: "타임스탬프 노출(Unix)", note: "서버 내부 시각이 불필요하게 노출되는지 표본 확인.", fp: true },
+    { ko: "타임스탬프 노출(Unix)",
+      desc: "응답 본문에서 Unix 타임스탬프로 보이는 값이 탐지되었다. 서버 내부 시각·처리 정보가 노출될 수 있으나, 정상 데이터·버전 값을 오탐하는 경우가 많다.",
+      note: "서버 내부 시각이 불필요하게 노출되는지 표본 확인.", fp: true },
   "Information Disclosure - Sensitive Information in URL":
-    { ko: "URL 내 민감정보 노출", note: "로그인/토큰 등 민감 값을 URL 쿼리스트링 대신 요청 본문(POST body)으로 전송." },
+    { ko: "URL 내 민감정보 노출",
+      desc: "요청 URL(쿼리스트링)에 민감정보로 보이는 값이 포함되어 있다. URL은 서버 접근 로그·브라우저 히스토리·프록시에 평문으로 남아 유출 위험이 있다.",
+      note: "로그인/토큰 등 민감 값을 URL 쿼리스트링 대신 요청 본문(POST body)으로 전송." },
   "Re-examine Cache-control Directives":
-    { ko: "캐시 제어 지시자 점검", note: "민감 페이지에 Cache-Control: no-store 적용 여부 점검." },
+    { ko: "캐시 제어 지시자 점검",
+      desc: "Cache-Control 지시자가 민감 정보 보호에 적절하지 않을 수 있다. 민감 페이지가 캐시에 남으면 공용 PC 등에서 노출될 수 있다.",
+      note: "민감 페이지에 Cache-Control: no-store 적용 여부 점검." },
   "Retrieved from Cache":
-    { ko: "캐시에서 반환됨", note: "정보성 — 캐시 응답 확인(조치 대체로 불필요)." },
+    { ko: "캐시에서 반환됨",
+      desc: "응답이 캐시에서 제공되었음을 나타내는 정보성 항목이다. 그 자체로 취약점은 아니다.",
+      note: "정보성 — 캐시 응답 확인(조치 대체로 불필요)." },
   "Modern Web Application":
-    { ko: "모던 웹 애플리케이션(SPA)", note: "정보성 — SPA 특성 안내(조치 불필요)." },
+    { ko: "모던 웹 애플리케이션(SPA)",
+      desc: "대상이 자바스크립트로 화면을 렌더링하는 모던 웹 애플리케이션(SPA)임을 안내하는 정보성 항목이다.",
+      note: "정보성 — SPA 특성 안내(조치 불필요)." },
   "Authentication Request Identified":
-    { ko: "인증 요청 식별", note: "정보성 — 인증 요청 흐름 식별(정상)." },
+    { ko: "인증 요청 식별",
+      desc: "로그인 등 인증 요청 흐름이 식별되었음을 나타내는 정보성 항목이다.",
+      note: "정보성 — 인증 요청 흐름 식별(정상)." },
   "Session Management Response Identified":
-    { ko: "세션 관리 응답 식별", note: "정보성 — 세션 관리 응답 식별(정상)." },
+    { ko: "세션 관리 응답 식별",
+      desc: "세션 관리(세션 토큰 발급 등) 응답이 식별되었음을 나타내는 정보성 항목이다.",
+      note: "정보성 — 세션 관리 응답 식별(정상)." },
 };
 
 const esc = (s) =>
@@ -141,6 +165,7 @@ function buildStyledReport({ version, summary, groups, activeScan, generatedAt, 
   const findingCard = (g) => {
     const meta = ALERT_KO[g.name] || {};
     const title = meta.ko || g.name;
+    const desc = meta.desc || (g.description || "").trim() || "—"; // 한글 설명 우선, 없으면 ZAP 원문
     const note = meta.note || g.solution || "";
     const urls = [...g.urls];
     // Medium 이상은 대상 URL 전부 표시, Low/Info는 6개까지만(+외 N건)
@@ -158,7 +183,7 @@ function buildStyledReport({ version, summary, groups, activeScan, generatedAt, 
         <span class="fmeta">${idBits}</span>
       </div>
       <dl>
-        <dt>설명</dt><dd>${esc((g.description || "").trim()) || "—"}</dd>
+        <dt>설명</dt><dd>${esc(desc)}</dd>
         <dt>영향 범위</dt><dd>${g.count}건 · ${urls.length}개 URL${meta.fp ? ' <b class="fp">(오탐 가능성 높음 — 표본 확인 권장)</b>' : ""}</dd>
         <dt>대상</dt><dd><ul class="urls">${shown}${more}</ul></dd>
       </dl>
