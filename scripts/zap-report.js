@@ -73,6 +73,32 @@ const esc = (s) =>
     .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;");
 
+// 제품 취약점이 아닌 외부 도메인(브라우저/구글/안드로이드 등)은 분석에서 제외.
+// ZAP_EXCLUDE_HOSTS 로 추가 지정 가능(쉼표 구분). 대상 서버(TARGET/사설IP)는 항상 포함.
+const DEFAULT_EXTERNAL = [
+  "google.com", "googleapis.com", "gstatic.com", "google-analytics.com",
+  "android.clients.google.com", "clients2.google.com", "clientservices.googleapis.com",
+  "accounts.google.com", "optimizationguide-pa.googleapis.com",
+  "gvt1.com", "gvt2.com", "doubleclick.net", "mozilla.org", "mozilla.com",
+  "firefox.com", "microsoft.com", "windowsupdate.com", "msftconnecttest.com",
+  "digicert.com", "sectigo.com", "letsencrypt.org", "cloudflare.com",
+];
+const EXTRA_EXTERNAL = (process.env.ZAP_EXCLUDE_HOSTS || "")
+  .split(",").map((s) => s.trim()).filter(Boolean);
+const EXTERNAL_HOSTS = [...DEFAULT_EXTERNAL, ...EXTRA_EXTERNAL];
+
+const hostOf = (u) => {
+  try { return new URL(u).hostname; } catch { return ""; }
+};
+// 외부 도메인 여부 — 대상 서버 host 는 예외로 항상 포함
+const isExternalUrl = (u) => {
+  const host = hostOf(u);
+  if (!host) return false;
+  const targetHost = hostOf(TARGET_URL);
+  if (targetHost && host === targetHost) return false;
+  return EXTERNAL_HOSTS.some((d) => host === d || host.endsWith(`.${d}`));
+};
+
 // ZAP REST API 호출 (Node18+ 내장 fetch 사용)
 async function zap(endpoint, params = {}) {
   const url = new URL(`${ZAP_API}${endpoint}`);
@@ -117,8 +143,11 @@ function buildStyledReport({ version, summary, groups, activeScan, generatedAt, 
     const title = meta.ko || g.name;
     const note = meta.note || g.solution || "";
     const urls = [...g.urls];
-    const shown = urls.slice(0, 6).map((u) => `<li>${esc(u)}</li>`).join("");
-    const more = urls.length > 6 ? `<li class="more">… 외 ${urls.length - 6}건</li>` : "";
+    // Medium 이상은 대상 URL 전부 표시, Low/Info는 6개까지만(+외 N건)
+    const showAll = RISK_ORDER[g.risk.toLowerCase()] >= RISK_ORDER.medium;
+    const limit = showAll ? urls.length : 6;
+    const shown = urls.slice(0, limit).map((u) => `<li>${esc(u)}</li>`).join("");
+    const more = !showAll && urls.length > 6 ? `<li class="more">… 외 ${urls.length - 6}건</li>` : "";
     const idBits = [g.cweid && `CWE-${esc(g.cweid)}`, g.pluginId && `Plugin ${esc(g.pluginId)}`]
       .filter(Boolean).join(" · ");
     return `
@@ -153,6 +182,7 @@ function buildStyledReport({ version, summary, groups, activeScan, generatedAt, 
     coverage && nfmt(coverage.urlCount) && ["관찰 엔드포인트", `${nfmt(coverage.urlCount)}개`],
     coverage && nfmt(coverage.messages) && ["관찰 요청 수", `${nfmt(coverage.messages)}건`],
     ["인증 상태", "관리자 로그인 세션 유지 — 로그인 이후 화면 포함"],
+    ["분석 제외", "구글·안드로이드 등 외부 도메인은 제품 취약점이 아니므로 분석 대상에서 제외"],
   ].filter(Boolean);
   const overview = `<h2><span class="no">개요</span> — 점검 범위</h2>
     <table class="ov"><tbody>${ovRows
@@ -306,7 +336,11 @@ async function main() {
   process.stdout.write("\n");
 
   // 4) 경보(alert) 요약 수집
-  const { alerts } = await zap("/JSON/alert/view/alerts/", { start: "0", count: "9999" });
+  const { alerts: rawAlerts } = await zap("/JSON/alert/view/alerts/", { start: "0", count: "9999" });
+  // 제품 취약점이 아닌 외부 도메인(구글/안드로이드 등) 경보 제외
+  const alerts = rawAlerts.filter((a) => !isExternalUrl(a.url));
+  const excludedCount = rawAlerts.length - alerts.length;
+  if (excludedCount > 0) console.log(`외부 도메인 경보 ${excludedCount}건 제외(구글/안드로이드 등)`);
   const summary = { High: 0, Medium: 0, Low: 0, Informational: 0 };
   const byName = {};
   for (const a of alerts) {
