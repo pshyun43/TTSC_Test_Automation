@@ -4,32 +4,61 @@ Cypress E2E 테스트가 로그인부터 전 화면·팝업을 순회하며 발�
 OWASP ZAP 프록시가 가로채 취약점을 분석한다. 인증된 화면까지 커버하므로
 로그인 뒤를 못 보는 일반 스캐너보다 커버리지가 넓다.
 
+> 연결 방식: 브라우저 프록시를 덮어쓰지 않고 **업스트림 프록시 체인**을 쓴다 —
+> `브라우저 → Cypress(자체 프록시) → ZAP → 서버`. Cypress가 기본 지원하는
+> `HTTP_PROXY`/`HTTPS_PROXY` 환경변수로 Cypress의 상류 트래픽만 ZAP으로 보낸다.
+> (브라우저 `--proxy-server`를 ZAP으로 덮으면 Cypress 제어 채널이 끊겨
+> "browser never connected"로 실패하므로 그 방식은 쓰지 않는다.)
+
 ```
-Cypress 브라우저 ──(프록시)──▶ ZAP 데몬 ──▶ TTS/TTSC_STG 서버
+Cypress 브라우저 ──▶ Cypress 프록시 ──▶ ZAP 데몬 ──▶ TTS/TTSC_STG 서버
                                  ├─ Passive Scan: 지나가는 트래픽 실시간 분석 (안전)
                                  ├─ Active Scan: 공격 페이로드 주입 (스테이징 전용)
                                  └─ HTML/JSON 리포트 → cypress/results/
 ```
 
-## 로컬 실행 (Docker)
+## 로컬 실행
+
+### macOS / Linux (bash)
 
 ```bash
-# 1) ZAP 데몬 기동
-ZAP_API_KEY=ttsc-zap-key npm run zap:start
-
-# 2) 테스트를 ZAP 프록시로 통과시키며 실행 + 리포트 생성 (passive scan)
-ZAP_API_KEY=ttsc-zap-key npm run test:security
-
-# 3) 리포트 확인
-open cypress/results/zap-report.html
-
-# 4) 종료
-npm run zap:stop
+ZAP_API_KEY=ttsc-zap-key npm run zap:start   # 1) ZAP 데몬 기동
+npm run test:security                        # 2) 프록시 체인으로 실행 + 리포트
+open cypress/results/zap-report.html         # 3) 결과 확인
+npm run zap:stop                             # 4) 종료
 ```
 
-`test:security` 는 내부적으로 아래를 수행한다.
-- `ZAP_PROXY=localhost:8090 cypress run` — 트래픽을 ZAP으로 통과
-- `node scripts/zap-report.js` — passive scan 완료 대기 후 리포트 저장
+### Windows (PowerShell)
+
+`npm run` 스크립트의 인라인 환경변수 문법은 PowerShell에서 안 먹으므로,
+`$env:`로 직접 지정한 뒤 실행한다:
+
+```powershell
+# 1) ZAP 데몬 (Docker 직접 실행)
+docker run -d --name ttsc-zap -p 8090:8090 zaproxy/zap-stable zap.sh -daemon `
+  -host 0.0.0.0 -port 8090 -config api.key=ttsc-zap-key `
+  -config api.addrs.addr.name=.* -config api.addrs.addr.regex=true
+
+# 2) Cypress를 ZAP으로 체인시켜 실행
+$env:HTTP_PROXY="http://localhost:8090"
+$env:HTTPS_PROXY="http://localhost:8090"
+$env:NODE_TLS_REJECT_UNAUTHORIZED="0"
+npx cypress run
+
+# 3) 트래픽이 잡혔는지 확인 (0이 아니어야 함)
+curl "http://localhost:8090/JSON/core/view/numberOfMessages/?apikey=ttsc-zap-key"
+
+# 4) 리포트 생성
+$env:ZAP_API="http://localhost:8090"; $env:ZAP_API_KEY="ttsc-zap-key"
+node scripts/zap-report.js
+
+# 5) 종료
+docker rm -f ttsc-zap
+```
+
+핵심은 **`HTTP_PROXY`/`HTTPS_PROXY`를 ZAP으로 지정**하는 것이다. Cypress가
+자기 상류 트래픽을 ZAP으로 흘려보내므로 브라우저 제어 채널은 그대로 유지된다.
+자체 서명 인증서 때문에 `NODE_TLS_REJECT_UNAUTHORIZED=0`이 필요하다.
 
 ## GitHub Actions 실행
 
@@ -45,7 +74,8 @@ npm run zap:stop
 
 | 변수 | 설명 | 기본값 |
 |---|---|---|
-| `ZAP_PROXY` | 설정 시 Cypress 브라우저가 이 프록시(host:port)를 통과 | (미설정) |
+| `HTTP_PROXY` / `HTTPS_PROXY` | 설정 시 Cypress 상류 트래픽이 이 프록시(ZAP)를 통과 | (미설정) |
+| `NODE_TLS_REJECT_UNAUTHORIZED` | `0` 이면 ZAP 자체 서명 인증서를 통과 (스캔 시 필요) | (미설정) |
 | `ZAP_API` | 리포트 스크립트가 호출할 ZAP 데몬 주소 | `http://localhost:8090` |
 | `ZAP_API_KEY` | ZAP api.key | (없음) |
 | `ZAP_FAIL_ON` | 이 위험도 이상 발견 시 종료코드 1 (High/Medium/Low/Off) | `Off` |

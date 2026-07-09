@@ -33,26 +33,17 @@ module.exports = defineConfig({
     testIsolation: false,
     setupNodeEvents(on, config) {
       // === OWASP ZAP 연동 ===
-      // ZAP_PROXY 환경변수가 설정되면 브라우저 트래픽을 ZAP 프록시로 통과시켜
-      // 테스트 수행 중 발생하는 모든 요청이 ZAP의 passive scan 대상이 되게 한다.
-      // 예) ZAP_PROXY=localhost:8090 npx cypress run
-      // 평소 E2E 실행에는 영향 없음(변수 미설정 시 프록시 미적용).
-      on("before:browser:launch", (browser = {}, launchOptions) => {
-        const zapProxy = process.env.ZAP_PROXY;
-        if (!zapProxy) return launchOptions;
-
-        if (browser.family === "chromium") {
-          launchOptions.args.push(`--proxy-server=http://${zapProxy}`);
-          // ZAP이 중간에서 가로챈 HTTPS(자체 서명 인증서)를 통과시키기 위함
-          launchOptions.args.push("--ignore-certificate-errors");
-          // 주의: --proxy-bypass-list=<-loopback> 를 넣으면 Cypress가 브라우저를
-          // 제어하는 내부 연결(127.0.0.1)까지 프록시로 가서 "browser never connected"
-          // 로 실패한다. Chrome 기본값은 loopback을 프록시에서 제외(bypass)하므로,
-          // 앱 트래픽(외부 도메인/내부망 IP)만 ZAP을 통과하고 Cypress 제어 채널은
-          // 정상 동작한다 — 별도 bypass 설정 불필요.
-        }
-        return launchOptions;
-      });
+      // ZAP 스캔은 "업스트림 프록시 체인"으로 연결한다:
+      //   브라우저 → Cypress(자체 프록시) → ZAP → 서버
+      // 브라우저의 --proxy-server를 ZAP으로 덮어쓰면 Cypress가 브라우저를 제어하는
+      // 통로까지 뺏겨 "browser never connected"로 실패한다. 대신 Cypress가 기본
+      // 지원하는 HTTP_PROXY / HTTPS_PROXY 환경변수로 Cypress의 상류 트래픽만
+      // ZAP으로 보낸다. (자체 서명 인증서는 NODE_TLS_REJECT_UNAUTHORIZED=0 로 통과)
+      //
+      // 실행 예)
+      //   PowerShell:  $env:HTTP_PROXY="http://localhost:8090"; $env:HTTPS_PROXY="http://localhost:8090"; $env:NODE_TLS_REJECT_UNAUTHORIZED="0"; npx cypress run
+      //   bash:        HTTP_PROXY=http://localhost:8090 HTTPS_PROXY=http://localhost:8090 NODE_TLS_REJECT_UNAUTHORIZED=0 npx cypress run
+      // 변수 미설정 시 평소 E2E 실행에는 아무 영향 없음.
 
       on("task", {
 

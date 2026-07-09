@@ -26,7 +26,10 @@ jobs:
     runs-on: self-hosted   # 내부망 접근 가능한 러너
 
     env:
-      ZAP_PROXY: localhost:8090
+      # Cypress 상류 트래픽을 ZAP으로 체인 (브라우저 프록시를 덮어쓰지 않음)
+      HTTP_PROXY: http://localhost:8090
+      HTTPS_PROXY: http://localhost:8090
+      NODE_TLS_REJECT_UNAUTHORIZED: "0"
       ZAP_API: http://localhost:8090
       ZAP_API_KEY: ${{ secrets.ZAP_API_KEY }}
       # active scan 대상 — 반드시 스테이징. 운영(TTS/TTSC)에는 사용 금지
@@ -56,6 +59,7 @@ jobs:
           npx wait-on -t 120000 http-get://localhost:8090
 
       - name: Run Cypress through ZAP proxy
+        # HTTP_PROXY/HTTPS_PROXY(위 env)로 Cypress 상류 트래픽이 ZAP을 통과한다.
         # 스캔 트래픽이 4xx/5xx 탐지를 오탐으로 트리거하지 않도록 실패 처리 옵션은 끔
         run: npx cypress run --env failOnDetectedErrors=false,failOnConsoleError=false
         continue-on-error: true   # 스캔 리포트는 테스트 일부 실패와 무관하게 생성
