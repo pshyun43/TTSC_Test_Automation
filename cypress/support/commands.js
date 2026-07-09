@@ -403,8 +403,14 @@ Cypress.Commands.add('searchAndAssertContainsInTableColumn', (opts) => {
           cy.log(`검색 후 ${label} 결과가 없습니다.`);
           return;
         }
+        // 서버 검색이 대소문자를 구분하지 않아 결과에 대문자/소문자 표기가 섞일 수 있으므로
+        // (예: 검색어 "Snagit" → 결과 "SnagIt"/"SNAGIT") 대소문자 무시로 포함 여부 검증
+        const pickedLower = picked.toLowerCase();
         texts.forEach((text) => {
-          expect(text, `${label} "${text}" 이(가) 검색어 "${picked}" 을(를) 포함`).to.include(picked);
+          expect(
+            text.toLowerCase(),
+            `${label} "${text}" 이(가) 검색어 "${picked}" 을(를) 포함(대소문자 무시)`
+          ).to.include(pickedLower);
         });
       });
     });
