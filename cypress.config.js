@@ -45,8 +45,11 @@ module.exports = defineConfig({
           launchOptions.args.push(`--proxy-server=http://${zapProxy}`);
           // ZAP이 중간에서 가로챈 HTTPS(자체 서명 인증서)를 통과시키기 위함
           launchOptions.args.push("--ignore-certificate-errors");
-          // 로컬/내부망 주소도 프록시를 우회하지 않도록 예외 목록 비움
-          launchOptions.args.push("--proxy-bypass-list=<-loopback>");
+          // 주의: --proxy-bypass-list=<-loopback> 를 넣으면 Cypress가 브라우저를
+          // 제어하는 내부 연결(127.0.0.1)까지 프록시로 가서 "browser never connected"
+          // 로 실패한다. Chrome 기본값은 loopback을 프록시에서 제외(bypass)하므로,
+          // 앱 트래픽(외부 도메인/내부망 IP)만 ZAP을 통과하고 Cypress 제어 채널은
+          // 정상 동작한다 — 별도 bypass 설정 불필요.
         }
         return launchOptions;
       });
