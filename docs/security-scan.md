@@ -66,7 +66,7 @@ docker rm -f ttsc-zap
 
 | 파일 | 용도 |
 |---|---|
-| `zap-report-styled.html` | **한글 요약 보고서** — 위험도 타일 + 항목별 설명·대상·조치. 브라우저로 열고 인쇄(Ctrl+P)하면 PDF로 저장 |
+| `OWASP_ZAP_관리자콘솔_취약점점검보고서_{작성시각}.html` | **한글 요약 보고서** — 위험도 타일 + 개요 + 항목별 조치 + 우선순위. 인쇄(Ctrl+P)로 PDF 저장. 작성시각은 `YYYYMMDD_HHMMSS` (예: `..._20260709_011941.html`) |
 | `zap-report.html` | ZAP 원본 상세 리포트 |
 | `zap-report.json` | CI/사후 분석용 기계 판독 데이터 |
 

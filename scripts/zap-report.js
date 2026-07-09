@@ -368,18 +368,23 @@ async function main() {
   }
 
   // 스타일 한글 보고서 (요약 타일 + 개요 + 항목별 조치 + 우선순위) 자동 생성
+  const now = new Date();
   const styled = buildStyledReport({
     version,
     summary,
     groups: Object.values(byName),
     activeScan: DO_ACTIVE,
-    generatedAt: new Date().toISOString(),
+    generatedAt: now.toISOString(),
     coverage,
   });
-  fs.writeFileSync(path.join(OUT_DIR, "zap-report-styled.html"), styled);
+  // 파일명: OWASP_ZAP_관리자콘솔_취약점점검보고서_{작성시각}.html  (예: ..._20260709_011941.html)
+  const p2 = (n) => String(n).padStart(2, "0");
+  const stamp = `${now.getFullYear()}${p2(now.getMonth() + 1)}${p2(now.getDate())}_${p2(now.getHours())}${p2(now.getMinutes())}${p2(now.getSeconds())}`;
+  const styledName = `OWASP_ZAP_관리자콘솔_취약점점검보고서_${stamp}.html`;
+  fs.writeFileSync(path.join(OUT_DIR, styledName), styled);
 
   console.log(`\n리포트 저장:`);
-  console.log(`  ${OUT_DIR}/zap-report-styled.html   ← 한글 요약 보고서 (인쇄→PDF 가능)`);
+  console.log(`  ${OUT_DIR}/${styledName}   ← 한글 요약 보고서 (인쇄→PDF 가능)`);
   console.log(`  ${OUT_DIR}/zap-report.html          ← ZAP 원본 상세 리포트`);
   console.log(`  ${OUT_DIR}/zap-report.json          ← 기계 판독용`);
 
