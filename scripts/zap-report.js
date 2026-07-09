@@ -103,7 +103,7 @@ async function waitActiveScan(scanId) {
 }
 
 // 스타일 한글 HTML 보고서 생성 (브라우저에서 열고 인쇄 시 PDF로 저장 가능)
-function buildStyledReport({ version, summary, groups, activeScan, generatedAt }) {
+function buildStyledReport({ version, summary, groups, activeScan, generatedAt, coverage }) {
   const RISK_KO = { High: "High", Medium: "Medium", Low: "Low", Informational: "Informational" };
   const BADGE = { High: "b-high", Medium: "b-med", Low: "b-low", Informational: "b-info" };
   const order = ["High", "Medium", "Low", "Informational"];
@@ -145,6 +145,49 @@ function buildStyledReport({ version, summary, groups, activeScan, generatedAt }
     })
     .join("");
 
+  // 점검 개요 표 (커버리지는 coverage 인자로 주입, 없으면 해당 행 생략)
+  const nfmt = (n) => (n == null ? null : Number(n).toLocaleString());
+  const ovRows = [
+    TARGET_URL && ["점검 대상", esc(TARGET_URL)],
+    ["점검 방식", `Cypress(E2E) → ZAP 프록시 체인 → ${activeScan ? "Active + Passive" : "Passive"} Scan`],
+    coverage && nfmt(coverage.urlCount) && ["관찰 엔드포인트", `${nfmt(coverage.urlCount)}개`],
+    coverage && nfmt(coverage.messages) && ["관찰 요청 수", `${nfmt(coverage.messages)}건`],
+    ["인증 상태", "관리자 로그인 세션 유지 — 로그인 이후 화면 포함"],
+  ].filter(Boolean);
+  const overview = `<h2><span class="no">개요</span> — 점검 범위</h2>
+    <table class="ov"><tbody>${ovRows
+      .map(([k, v]) => `<tr><td class="k">${esc(k)}</td><td>${v}</td></tr>`)
+      .join("")}</tbody></table>`;
+
+  // 조치 우선순위 (규칙 기반) + 다음 단계
+  const isHeader = (n) => /header|CSP|Anti-clickjacking|Strict-Transport|X-Content-Type/i.test(n);
+  const headerGroups = sorted.filter((g) => isHeader(g.name) && g.risk !== "Informational");
+  const urlSensitive = sorted.find((g) => /Sensitive Information in URL/i.test(g.name));
+  const fpGroups = sorted.filter((g) => (ALERT_KO[g.name] || {}).fp);
+  const prio = [];
+  if (headerGroups.length) {
+    const names = headerGroups.map((g) => (ALERT_KO[g.name] || {}).ko || g.name).join(", ");
+    prio.push(`<b>1순위</b> — 전역 보안 응답 헤더 일괄 적용 (${esc(names)}). 웹서버 설정 한 곳에서 동시 해결.`);
+  }
+  if (urlSensitive) prio.push(`<b>${prio.length + 1}순위</b> — 로그인/토큰 등 민감정보를 URL 쿼리스트링 → 요청 본문(POST body)으로 이전.`);
+  if (fpGroups.length) {
+    const names = fpGroups.map((g) => (ALERT_KO[g.name] || {}).ko || g.name).join(", ");
+    prio.push(`<b>${prio.length + 1}순위</b> — ${esc(names)}는 오탐 가능성이 높으므로 표본 검토 후 실제 노출만 대응.`);
+  }
+  const nextSteps = [
+    !activeScan &&
+      "이번 점검은 <b>Passive Scan</b>(트래픽 관찰)으로 SQLi·XSS 등 주입형 취약점은 미검증이다.",
+    !activeScan &&
+      "주입형까지 확인하려면 <b>Active Scan</b>을 스테이징에서만 별도 수행(데이터 오염·부하 주의, 스캔 후 DB 복구).",
+    "조치 적용 후 재스캔하여 항목 해소를 확인.",
+  ].filter(Boolean);
+  const actions =
+    (prio.length || nextSteps.length)
+      ? `<h2><span class="no">조치</span> — 우선순위 &amp; 다음 단계</h2>
+        ${prio.length ? `<h3>권고 조치 (우선순위)</h3><ul class="plain">${prio.map((t) => `<li>${t}</li>`).join("")}</ul>` : ""}
+        <h3>다음 단계</h3><ul class="plain">${nextSteps.map((t) => `<li>${t}</li>`).join("")}</ul>`
+      : "";
+
   return `<!doctype html><html lang="ko"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${esc(TARGET_NAME)} 보안 점검 보고서 — OWASP ZAP</title>
@@ -159,8 +202,16 @@ header{border-bottom:3px solid var(--accent);padding-bottom:20px;margin-bottom:3
 h1{font-size:28px;line-height:1.2;margin-top:10px;letter-spacing:-.02em;font-weight:800}
 .meta{display:flex;flex-wrap:wrap;gap:6px 26px;margin-top:14px;font-size:13px;color:var(--muted);font-family:var(--mono)}
 .meta b{color:var(--ink);font-weight:600}
-h2{font-size:15px;margin:34px 0 4px;letter-spacing:.02em}
+h2{font-size:16px;margin:34px 0 10px;letter-spacing:.02em;padding-bottom:7px;border-bottom:1px solid var(--line)}
 h2 .no{font-family:var(--mono);color:var(--accent);font-weight:700}
+h3{font-size:14.5px;margin:18px 0 6px}
+table.ov{width:100%;border-collapse:collapse;font-size:13.5px;margin:8px 0}
+table.ov td{padding:8px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+table.ov td.k{color:var(--muted);font-weight:600;width:130px}
+table.ov tr:last-child td{border-bottom:none}
+ul.plain{margin:6px 0;padding:0;list-style:none;display:flex;flex-direction:column;gap:6px}
+ul.plain li{font-size:13.5px;padding-left:17px;position:relative}
+ul.plain li::before{content:"▪";color:var(--accent);position:absolute;left:0}
 .tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:18px 0}
 .tile{border:1px solid var(--line);border-radius:10px;padding:15px 12px;text-align:center;background:var(--ground)}
 .tile .n{font-size:32px;font-weight:800;font-family:var(--mono);line-height:1}
@@ -211,7 +262,11 @@ footer{margin-top:40px;padding-top:16px;border-top:1px solid var(--line);font-si
     ${activeScan ? "" : "주입형 취약점(SQLi·XSS 등)은 passive 범위에서 미검증이며, active scan을 스테이징에서 별도 수행해야 한다."}
   </div>
 
+  ${overview}
+
   ${sections || '<div class="callout">발견된 경보가 없습니다.</div>'}
+
+  ${actions}
 
   <footer>
     <span>Generated from OWASP ZAP ${esc(version)} · Cypress E2E 트래픽 기반 · 자동 생성</span>
@@ -299,13 +354,27 @@ async function main() {
       2
     )
   );
-  // 스타일 한글 보고서 (요약 타일 + 항목별 조치) 자동 생성
+  // 커버리지 지표 수집 (실패해도 보고서 생성은 계속)
+  let coverage = null;
+  try {
+    const msg = await zap("/JSON/core/view/numberOfMessages/");
+    const urls = await zap("/JSON/core/view/urls/");
+    coverage = {
+      messages: msg.numberOfMessages,
+      urlCount: Array.isArray(urls.urls) ? urls.urls.length : null,
+    };
+  } catch (e) {
+    console.warn("커버리지 지표 수집 생략:", e.message);
+  }
+
+  // 스타일 한글 보고서 (요약 타일 + 개요 + 항목별 조치 + 우선순위) 자동 생성
   const styled = buildStyledReport({
     version,
     summary,
     groups: Object.values(byName),
     activeScan: DO_ACTIVE,
     generatedAt: new Date().toISOString(),
+    coverage,
   });
   fs.writeFileSync(path.join(OUT_DIR, "zap-report-styled.html"), styled);
 
