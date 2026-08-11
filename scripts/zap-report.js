@@ -402,12 +402,19 @@ async function main() {
   //    실제 공격 페이로드를 전송하므로 스테이징 환경에서만 사용할 것
   if (DO_ACTIVE) {
     if (!ACTIVE_TARGET) throw new Error("ZAP_ACTIVE_SCAN=1 이면 ZAP_TARGET 이 필요합니다.");
-    console.log(`active scan 시작 → ${ACTIVE_TARGET}`);
-    const { scan } = await zap("/JSON/ascan/action/scan/", {
-      url: ACTIVE_TARGET,
-      recurse: "true",
-      inScopeOnly: "false",
-    });
+
+    // 사용 가능한 스캔 정책 목록 출력 (정책 이름 확인용)
+    try {
+      const { scanPolicyNames } = await zap("/JSON/ascan/view/scanPolicyNames/");
+      console.log(`사용 가능한 스캔 정책: ${(scanPolicyNames || []).join(", ") || "(없음 — 기본 정책 사용)"}`);
+    } catch (e) { /* 조회 실패해도 진행 */ }
+
+    // ZAP_SCAN_POLICY 로 단계별 정책 선택 (예: 3단계 = "QA Standard")
+    const policy = process.env.ZAP_SCAN_POLICY || "";
+    console.log(`active scan 시작 → ${ACTIVE_TARGET}${policy ? ` (정책: ${policy})` : " (기본 정책)"}`);
+    const scanParams = { url: ACTIVE_TARGET, recurse: "true", inScopeOnly: "false" };
+    if (policy) scanParams.scanPolicyName = policy; // 미지정 시 ZAP 기본 정책
+    const { scan } = await zap("/JSON/ascan/action/scan/", scanParams);
     await waitActiveScan(scan);
   }
 
