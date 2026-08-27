@@ -5,7 +5,7 @@ const MODE = 'TTS';   // 'TTS' | 'TTSC'(운영) | 'TTSC_STG'(스테이징)
 
 // 모드별 접속 커맨드/계정 설정 — TTSC와 TTSC_STG는 접속 대상만 다르고 기능은 동일
 const MODE_CONFIG = {
-  TTS: { loginCommand: 'loginTTS', id: 'admin01', password: '!Incasys0' },
+  TTS: { loginCommand: 'loginTTS', id: 'admin01', password: '!Incasys1' },
   TTSC: { loginCommand: 'loginTTSC', id: 'pshyun43@inca.co.kr', password: '!Incasys0' },
   TTSC_STG: { loginCommand: 'loginTTSC_STG', id: 'pshyun43@inca.co.kr', password: '!Incasys0' },
 };
@@ -543,10 +543,10 @@ describe(`${MODE} E2E 자동화 테스트`, () => {
               { lang: 'cn', words: ['离线'] },
             ],
             extraAllowed: [
-              '사용자 명', '사용자 ID', 'IP', 'PC 명', '모듈 상태', 'OS', '보안 상태', '매체제어 승인권자', '일반USB 승인권자',
-              'User name', 'User ID', 'IP', 'PC name', 'Module Status', 'OS', 'Security Status', 'Media Control Authorization', 'General USB Authorization',
-              'ユーザー名', 'ユーザーID', 'IP', 'PC名', 'モジュール状態', 'OS', 'セキュリティ状態', 'デバイス制御承認権', '一般USB承認権',
-              '用户名', '用户ID', 'IP', 'PC名称', '模块状态', 'OS', '安全状态', '媒体控制授权', '普通USB授权',
+              '사용자 명', '사용자 ID', 'IP', 'PC 명', '모듈 상태', 'OS', '보안 상태', '매체제어 승인권자', 'USB 장치 승인권자',
+              'User name', 'User ID', 'IP', 'PC name', 'Module Status', 'OS', 'Security Status', 'Media Control Authorization', 'USB Device Authorization',
+              'ユーザー名', 'ユーザーID', 'IP', 'PC名', 'モジュール状態', 'OS', 'セキュリティ状態', 'デバイス制御承認権', 'USBデバイス承認権',
+              '用户名', '用户ID', 'IP', 'PC名称', '模块状态', 'OS', '安全状态', '媒体控制授权', 'USB设备授权',
             ],
             failMessage:
               '한국어(오프라인), 영어(Offline), 일본어(オフライン), 중국어(离线) 세트 중 최소 1개는 포함되어야 합니다.',
@@ -598,10 +598,10 @@ describe(`${MODE} E2E 자동화 테스트`, () => {
             cy.filltering({
               requiredSets: REQUIRED_SETS,
               extraAllowed: [
-                '사용자 명', '사용자 ID', 'PC 명', 'OS', 'VID', 'PID', 'serial 번호', '용도', '상태',
-                'User name', 'User ID', 'PC name', 'OS', 'VID', 'PID', 'Serial Number', 'Use', 'Status',
-                'ユーザー名', 'ユーザーID', 'PC名', 'OS', 'VID', 'PID', 'serial番号', '用途', '状態',
-                '用户名', '用户ID', 'PC名称', 'OS', 'VID', 'PID', 'serial 编号', '用途', '状态',
+                '사용자 명', '사용자 ID', 'PC 명', 'OS', 'VID', 'PID', 'serial 번호', '장치 구분', '용도', '상태',
+                'User name', 'User ID', 'PC name', 'OS', 'VID', 'PID', 'Serial Number', 'Media Type', 'Use', 'Status',
+                'ユーザー名', 'ユーザーID', 'PC名', 'OS', 'VID', 'PID', 'serial番号', 'デバイス種類', '用途', '状態',
+                '用户名', '用户ID', 'PC名称', 'OS', 'VID', 'PID', 'serial 编号', '媒体类型', '用途', '状态',
               ],
               failMessage:
                 '한국어(요청일자), 영어(Request Date), 일본어(リクエスト日付), 중국어(请求日期) 세트 중 최소 1개는 포함되어야 합니다.',
@@ -1048,63 +1048,63 @@ describe(`${MODE} E2E 자동화 테스트`, () => {
       runContextMenuAction(isTTS ? 14 : 13, '현황 > 정책 > 기간 정책 배포', true);
     });
 
-    it('8-17) 정책 > 오프라인 정책 배포 우측 컨택스트 매뉴 확인', () => {
-      runContextMenuAction(isTTS ? 15 : 14, '현황 > 정책 > 오프라인 정책 배포', true);
+    // it('8-17) 정책 > 오프라인 정책 배포 우측 컨택스트 매뉴 확인', () => {
+    //   runContextMenuAction(isTTS ? 15 : 14, '현황 > 정책 > 오프라인 정책 배포', true);
+    // });
+
+    it('8-17) 정책 > 정책 갱신 우측 컨택스트 매뉴 확인', () => {
+      runContextMenuAction(isTTS ? 15 : 14, '현황 > 정책 > 정책갱신', true);
     });
 
-    it('8-18) 정책 > 정책 갱신 우측 컨택스트 매뉴 확인', () => {
-      runContextMenuAction(isTTS ? 16 : 15, '현황 > 정책 > 정책갱신', true);
+    it('8-18) 정책 > 정책 고정 장치 설정 우측 컨택스트 매뉴 확인', () => {
+      runContextMenuAction(isTTS ? 16 : 15, '현황 > 정책 > 정책 고정 장치 설정', true);
     });
 
-    it('8-19) 정책 > 정책 고정 장치 설정 우측 컨택스트 매뉴 확인', () => {
-      runContextMenuAction(isTTS ? 17 : 16, '현황 > 정책 > 정책 고정 장치 설정', true);
+    it('8-19) 검증 > 자체검증 우측 컨택스트 매뉴 확인', () => {
+      runContextMenuAction(isTTS ? 17 : 16, '현황 > 검증 > 자체검증', true);
     });
 
-    it('8-20) 검증 > 자체검증 우측 컨택스트 매뉴 확인', () => {
-      runContextMenuAction(isTTS ? 18 : 17, '현황 > 검증 > 자체검증', true);
+    it('8-20) 검증 > 무결성검증 우측 컨택스트 매뉴 확인', () => {
+      runContextMenuAction(isTTS ? 18 : 17, '현황 > 검증 > 무결성검증', true);
     });
 
-    it('8-21) 검증 > 무결성검증 우측 컨택스트 매뉴 확인', () => {
-      runContextMenuAction(isTTS ? 19 : 18, '현황 > 검증 > 무결성검증', true);
+    itTTS('8-21) 롤백 > 에이전트 우측 컨택스트 매뉴 확인', () => { // TTS 전용
+      runContextMenuAction(19, '현황 > 롤백 > 에이전트', true);
     });
 
-    itTTS('8-22) 롤백 > 에이전트 우측 컨택스트 매뉴 확인', () => { // TTS 전용
-      runContextMenuAction(20, '현황 > 롤백 > 에이전트', true);
+    itTTS('8-22) 롤백 > 엔드포인트 우측 컨택스트 매뉴 확인', () => { // TTS 전용
+      runContextMenuAction(20, '현황 > 롤백 > 엔드포인트', true);
     });
 
-    itTTS('8-23) 롤백 > 엔드포인트 우측 컨택스트 매뉴 확인', () => { // TTS 전용
-      runContextMenuAction(21, '현황 > 롤백 > 엔드포인트', true);
+    itTTS('8-23) 롤백 > 매체제어 우측 컨택스트 매뉴 확인', () => { // TTS 전용
+      runContextMenuAction(21, '현황 > 롤백 > 매체제어', true);
     });
 
-    itTTS('8-24) 롤백 > 매체제어 우측 컨택스트 매뉴 확인', () => { // TTS 전용
-      runContextMenuAction(22, '현황 > 롤백 > 매체제어', true);
+    itTTS('8-24) 롤백 > 자산관리 우측 컨택스트 매뉴 확인', () => { // TTS 전용
+      runContextMenuAction(22, '현황 > 롤백 > 자산관리', true);
     });
 
-    itTTS('8-25) 롤백 > 자산관리 우측 컨택스트 매뉴 확인', () => { // TTS 전용
-      runContextMenuAction(23, '현황 > 롤백 > 자산관리', true);
+    itTTS('8-25) 업데이트 > 에이전트 우측 컨택스트 매뉴 확인', () => { // TTS 전용
+      runContextMenuAction(23, '현황 > 업데이트 > 에이전트', true);
     });
 
-    itTTS('8-26) 업데이트 > 에이전트 우측 컨택스트 매뉴 확인', () => { // TTS 전용
-      runContextMenuAction(24, '현황 > 업데이트 > 에이전트', true);
+    itTTS('8-26) 업데이트 > 엔드포인트 우측 컨택스트 매뉴 확인', () => { // TTS 전용
+      runContextMenuAction(24, '현황 > 업데이트 > 엔드포인트', true);
     });
 
-    itTTS('8-27) 업데이트 > 엔드포인트 우측 컨택스트 매뉴 확인', () => { // TTS 전용
-      runContextMenuAction(25, '현황 > 업데이트 > 엔드포인트', true);
+    itTTS('8-27) 업데이트 > 매체제어 우측 컨택스트 매뉴 확인', () => { // TTS 전용
+      runContextMenuAction(25, '현황 > 업데이트 > 매체제어', true);
     });
 
-    itTTS('8-28) 업데이트 > 매체제어 우측 컨택스트 매뉴 확인', () => { // TTS 전용
-      runContextMenuAction(26, '현황 > 업데이트 > 매체제어', true);
+    itTTS('8-28) 업데이트 > 자산관리 우측 컨택스트 매뉴 확인', () => { // TTS 전용
+      runContextMenuAction(26, '현황 > 업데이트 > 자산관리', true);
     });
 
-    itTTS('8-29) 업데이트 > 자산관리 우측 컨택스트 매뉴 확인', () => { // TTS 전용
-      runContextMenuAction(27, '현황 > 업데이트 > 자산관리', true);
+    it('8-29) 업데이트 > 전체 업데이트 우측 컨택스트 매뉴 확인', () => {
+      runContextMenuAction(isTTS ? 27 : 18, '현황 > 업데이트 > 전체 업데이트', true);
     });
 
-    it('8-30) 업데이트 > 전체 업데이트 우측 컨택스트 매뉴 확인', () => {
-      runContextMenuAction(isTTS ? 28 : 19, '현황 > 업데이트 > 전체 업데이트', true);
-    });
-
-    it('8-31) 에이전트 > 사용자 상세정보 확인', () => {
+    it('8-30) 에이전트 > 사용자 상세정보 확인', () => {
       // ① 테이블 본문 + 데이터가 로드될 때까지 먼저 대기
       cy.get('.ant-table-body', { timeout: 20000 }).should('be.visible');
       cy.wait(2000);
@@ -1503,19 +1503,19 @@ describe(`${MODE} E2E 자동화 테스트`, () => {
       runContextMenuAction(1, '현황 > 정책 > 정책 > 기간 정책배포', true);
     });
 
-    it('13-3) 현황 > 정책 페이지 진입 및 오프라인 정책 배포 팝업 창 확인', () => {
+    // it('13-3) 현황 > 정책 페이지 진입 및 오프라인 정책 배포 팝업 창 확인', () => {
+    //   cy.languagePack(PAGE_DESC);
+    //   runContextMenuAction(2, '현황 > 정책 > 정책 > 오프라인 정책배포', true);
+    // });
+
+    it('13-3) 현황 > 정책 페이지 진입 및 정책 갱신 팝업 창 확인', () => {
       cy.languagePack(PAGE_DESC);
-      runContextMenuAction(2, '현황 > 정책 > 정책 > 오프라인 정책배포', true);
+      runContextMenuAction(2, '현황 > 정책 > 정책 > 정책갱신', true);
     });
 
-    it('13-4) 현황 > 정책 페이지 진입 및 정책 갱신 팝업 창 확인', () => {
+    it('13-4) 현황 > 정책 페이지 진입 및 정책 고정 장치 설정 팝업 창 확인', () => {
       cy.languagePack(PAGE_DESC);
-      runContextMenuAction(3, '현황 > 정책 > 정책 > 정책갱신', true);
-    });
-
-    it('13-5) 현황 > 정책 페이지 진입 및 정책 고정 장치 설 팝업 창 확인', () => {
-      cy.languagePack(PAGE_DESC);
-      runContextMenuAction(4, '현황 > 정책 > 정책 > 정책 고정 장치 설정', true);
+      runContextMenuAction(3, '현황 > 정책 > 정책 > 정책 고정 장치 설정', true);
     });
   });
 
@@ -2064,7 +2064,8 @@ describe(`${MODE} E2E 자동화 테스트`, () => {
       const usbSerial = randomCode(9); // 삭제 시 행 탐색에 사용
       cy.get(':nth-child(3) > .ant-form-item > .ant-row > .ant-col > .ant-form-item-control-input > .ant-form-item-control-input-content > .ant-input-affix-wrapper > .ant-input').clear().type(usbSerial);
       cy.get('#txmedia_usb_request_msg').clear().type(randomName());
-      cy.get(':nth-child(4) > div > a').click();
+      cy.get(':nth-child(4) > div > a').first().click();
+      cy.get('[style="text-align: center;"] > .ant-btn').click()
       cy.get('.ant-modal-footer > div > .ant-btn').click();
       savePolicyAndExpectSuccess();
 

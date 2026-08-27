@@ -8,7 +8,7 @@
     "zap:report": "node scripts/zap-report.js"
   },
   "devDependencies": {
-    "cypress": "^13.16.0",
+    "cypress": "^15.18.1",
     "cypress-mysql": "^1.0.4",
     "cypress-skip-test": "^1.0.0",
     "cypress-wait-until": "^3.0.2",
