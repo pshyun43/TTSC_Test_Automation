@@ -20,6 +20,9 @@ require('cypress-downloadfile/lib/downloadFileCommand');
 import './errorDetection';
 import './languagePack';
 
+// 페이지별 필터 영역 기대 텍스트 (ColumnSettingDump.cy.js 로 생성한 데이터)
+import { PAGE_FILTERS } from './pageFilters';
+
 // =====================================================================
 // 로그인 / 페이지 이동
 // =====================================================================
@@ -38,6 +41,56 @@ const ADMIN = {
 };
 
 const LOGIN_PATH = '/user/login';
+
+// 화면 우상단 언어 선택기 — 표시 언어(KR/EN/JP/CN) 전환에 사용
+const LANG_SELECT = '.ant-row > .ant-select > .ant-select-selector > .ant-select-selection-item';
+
+// 표시 언어 변경.
+// 이 앱은 선택한 언어를 브라우저 스토리지에 저장하는데, cy.session 이 매 테스트마다
+// "로그인 직후 스냅샷"을 복원하면서 그 값을 덮어써 언어가 되돌아간다.
+// 그래서 로그인 절차(performLogin) 안에서 호출해 스냅샷 자체에 언어를 포함시킨다.
+// → 이후 모든 테스트가 세션 복원만으로 같은 언어를 유지한다.
+// 언어 코드 별칭 — 앱의 선택 옵션은 KR/EN/JP/CN 이지만 KO/JA/ZH 등으로 적는 실수가 잦다
+const LANG_ALIASES = {
+  KR: 'KR', KO: 'KR', KOR: 'KR', KOREAN: 'KR',
+  EN: 'EN', ENG: 'EN', ENGLISH: 'EN',
+  JP: 'JP', JA: 'JP', JPN: 'JP', JAPANESE: 'JP',
+  CN: 'CN', ZH: 'CN', CHN: 'CN', CHINESE: 'CN',
+};
+
+const applyLanguage = (rawLang) => {
+  const lang = LANG_ALIASES[String(rawLang).trim().toUpperCase()];
+  if (!lang) {
+    // 세션 생성 중에 터지면 스위트 전체가 스킵되므로, 원인을 바로 알 수 있게 명시한다
+    throw new Error(
+      `지원하지 않는 언어 코드 "${rawLang}" — 'KR' | 'EN' | 'JP' | 'CN' 중 하나여야 합니다.`
+    );
+  }
+
+  cy.get('body', { timeout: 15000 }).then(($body) => {
+    if (!$body.find(LANG_SELECT).length) {
+      cy.log(`언어 선택기를 찾지 못함 → 언어 변경 스킵 (요청: ${lang})`);
+      return;
+    }
+    cy.get(LANG_SELECT).first().click();
+    cy.get('.ant-select-item-option-content', { timeout: 10000 })
+      .should('have.length.greaterThan', 0);
+
+    // .contains(lang) 대신 실제 옵션 목록에서 찾는다 — 못 찾으면 어떤 옵션이 있는지 알려준다
+    cy.get('.ant-select-item-option-content').then(($opts) => {
+      const texts = $opts.toArray().map((el) => (el.innerText || '').trim());
+      const idx = texts.findIndex((t) => t.toUpperCase().includes(lang));
+      if (idx < 0) {
+        throw new Error(
+          `언어 옵션 "${lang}" 을 찾지 못했습니다. 선택 가능한 옵션: ${texts.join(' / ')}`
+        );
+      }
+      cy.wrap($opts.eq(idx)).click();
+    });
+    cy.wait(1000);
+    cy.log(`표시 언어를 "${lang}" 로 변경`);
+  });
+};
 
 // cy.session 식별자에 로그인 절차 코드의 해시를 포함하기 위한 간단한 문자열 해시.
 // 로그인/validate 로직이 바뀌면 식별자도 바뀌어, 이전 코드로 캐시된 세션과의
@@ -77,6 +130,9 @@ const login = (envKey, username, password, options = {}) => {
     expectSuccess = Boolean(username && password),
     timeout = 20000,
     useSession = false,
+    // 로그인 직후 전환할 표시 언어 ('KR' | 'EN' | 'JP' | 'CN').
+    // null 이면 변경하지 않고 계정 기본 언어를 그대로 사용한다.
+    lang = null,
   } = options;
 
   baseUrl = ENVIRONMENTS[envKey];
@@ -99,6 +155,9 @@ const login = (envKey, username, password, options = {}) => {
       // 토큰/쿠키 저장이 완전히 끝난 뒤 세션 스냅샷이 찍히도록 정착 대기
       // (이게 없으면 불완전한 세션이 캐시되어 복원할 때마다 로그인 화면으로 튕김)
       cy.wait(1000);
+
+      // 언어 전환도 스냅샷 이전에 끝내야 이후 테스트들이 같은 언어로 실행된다
+      if (lang) applyLanguage(lang);
     }
   };
 
@@ -122,7 +181,7 @@ const login = (envKey, username, password, options = {}) => {
 
     // 최초 1회만 실제 로그인, 이후에는 저장된 세션(쿠키/스토리지) 복원
     const rev = hashSource(performLogin.toString() + validateSession.toString());
-    cy.session(['login', envKey, username, rev], performLogin, {
+    cy.session(['login', envKey, username, lang || 'default', rev], performLogin, {
       cacheAcrossSpecs: true,
       validate: validateSession,
     });
@@ -136,6 +195,9 @@ Cypress.Commands.add('loginTTS', (username, password, options) => login('TTS', u
 Cypress.Commands.add('loginTTSC', (username, password, options) => login('TTSC', username, password, options));
 Cypress.Commands.add('loginTTSC_STG', (username, password, options) =>
   login('TTSC_STG', username, password, { waitBeforeSubmitMs: 1000, ...options }));
+
+// 표시 언어 변경 (스펙에서 직접 호출용) — 'KR' | 'EN' | 'JP' | 'CN'
+Cypress.Commands.add('setLanguage', (lang) => applyLanguage(lang));
 
 // 방문 후 인증 확인(user/info) 결과에 따른 리다이렉트까지 기다렸다가,
 // 로그인 화면으로 튕긴 경우(세션 만료/중복 로그인 킥) 재로그인 후 재시도
@@ -322,6 +384,206 @@ Cypress.Commands.add('filltering', ({
       return;
     }
     expect(stripped, `허용되지 않은 텍스트가 포함되어 있습니다: "${stripped}"`).to.eq('');
+  });
+});
+
+// 좌측 조직도를 접어 하위 탭 영역의 가로 폭을 확보한다.
+//
+// EN/JP 처럼 라벨이 긴 언어에서는 하위 탭이 탭바 밖으로 밀린다. 이때 Cypress 의
+// click() 은 "성공"하지만 antd 가 탭을 바꾸지 않아, 이전 탭 화면 그대로 검증하게 된다.
+// (11-8 이 같은 이유로 조직도 닫기 버튼을 먼저 누르고 있다)
+//
+// 토글 버튼이라 두 번 누르면 다시 펼쳐지므로, 조직 트리가 보일 때만 누른다.
+Cypress.Commands.add('collapseOrgTree', () => {
+  const BTN = '.organization_tree_showbtn';
+  const TREE_NODE = '.ant-tree-node-content-wrapper';
+
+  cy.get('body').then(($b) => {
+    if (!$b.find(BTN).filter(':visible').length) {
+      cy.log('조직도 접기 버튼 없음 → 스킵');
+      return;
+    }
+    if (!$b.find(TREE_NODE).filter(':visible').length) {
+      cy.log('조직도가 이미 접혀 있음 → 스킵');
+      return;
+    }
+    cy.get(BTN).filter(':visible').first().click({ force: true });
+    cy.wait(800);
+  });
+});
+
+// antd Tabs 의 하위 탭으로 이동한다 ([data-node-key] 기준).
+//
+// 그냥 .click() 하면 실패하는 경우가 있다. 탭바가 가로로 넘칠 때 Cypress 는 대상을
+// 보이게 하려고 scrollIntoView 를 하는데, rc-tabs 는 transform 으로 위치를 따로
+// 보정한다. 둘이 어긋나면 클릭이 옆 탭에 떨어지고, Cypress 는 "클릭 성공"으로
+// 처리하므로 이전 탭 화면을 그대로 검증하게 된다.
+//   → force 로 스크롤 없이 해당 요소에 직접 이벤트를 보낸다.
+//   → 클릭 후 활성 클래스를 확인해, 전환이 안 되면 이 지점에서 명확히 실패시킨다.
+Cypress.Commands.add('openSubTab', (nodeKey, options = {}) => {
+  const { timeout = 10000 } = options;
+  const sel = `[data-node-key="${nodeKey}"]`;
+
+  cy.get(sel, { timeout }).click({ force: true });
+  cy.get(sel, { timeout })
+    .should('have.class', 'ant-tabs-tab-active');
+});
+
+// 언어별로 필터 영역에 나오면 안 되는 문자 계열.
+// 예) 영어 화면에 한글이 남아 있으면 언어팩 누락이다.
+const FOREIGN_SCRIPTS = {
+  KR: [['일본어 가나', /[぀-ヿ]/g], ['한자', /[一-鿿]/g]],
+  EN: [['한글', /[가-힣]/g], ['일본어 가나', /[぀-ヿ]/g], ['한자', /[一-鿿]/g]],
+  JP: [['한글', /[가-힣]/g]],
+  CN: [['한글', /[가-힣]/g], ['일본어 가나', /[぀-ヿ]/g]],
+};
+
+// 언어와 무관하게 화면에 그대로 노출되는 제품 약어.
+// 비영어 화면의 "영어 잔존" 검사에서 이 단어들은 제외한다.
+const LATIN_TERMS = ['Serial', 'serial', 'PORT', 'HASH', 'USB', 'VID', 'PID', 'HID', 'MAC',
+  'MBR', 'APT', 'OS', 'IP', 'PC', 'ID', 'ML'];
+
+// 라틴 문자 덩어리에서 허용 약어를 모두 걷어낸 나머지를 돌려준다.
+// 남는 게 있으면 번역되지 않은 영어 단어로 본다. (예: "Security USB Status" → "SecurityStatus")
+const stripLatinTerms = (run) => {
+  let s = run;
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (const t of LATIN_TERMS) {
+      const i = s.toLowerCase().indexOf(t.toLowerCase());
+      if (i >= 0) { s = s.slice(0, i) + s.slice(i + t.length); changed = true; break; }
+    }
+  }
+  return s;
+};
+
+// 화면 언어에 맞지 않는 텍스트를 찾아낸다.
+const findForeignText = (lang, text) => {
+  const hits = [];
+  (FOREIGN_SCRIPTS[lang] || []).forEach(([name, re]) => {
+    const m = text.match(re);
+    if (m) hits.push(`${name} "${[...new Set(m)].join('')}"`);
+  });
+  if (lang !== 'EN') {
+    (text.match(/[A-Za-z][A-Za-z/ ]*[A-Za-z]|[A-Za-z]/g) || []).forEach((run) => {
+      const left = stripLatinTerms(run).replace(/[\s/]/g, '');
+      if (left.length >= 3) hits.push(`번역 안 된 영어 "${left}"`);
+    });
+  }
+  return hits;
+};
+
+// 페이지별 필터 영역 검증. 두 단계로 확인한다.
+//   1) .ant-pro-form-light-filter-container 의 전체 텍스트가 pageFilters.js 의
+//      기대값(KR/EN/JP/CN) 중 하나와 정확히 일치하는지
+//      → cy.filltering 의 허용목록 방식보다 엄격해서 라벨 누락·오탈자를 모두 잡는다.
+//   2) 그 화면 언어에 맞지 않는 텍스트가 섞여 있지 않은지
+//      → 기대값에 오염이 그대로 담겨 있어도 여기서 실패하므로, 언어팩 버그가 드러난다.
+//
+// 날짜 토큰은 실행 시점 기준으로 치환한다.
+//   {TODAY_TIME_RANGE} → 당일 00:00 ~ 당일 23:59  (로그 화면)
+//   {WEEK_RANGE}       → 7일 전 ~ 오늘            (현황 화면)
+Cypress.Commands.add('assertPageFilters', (label, options = {}) => {
+  const { selector = '.ant-pro-form-light-filter-container', timeout = 20000 } = options;
+
+  const expectedByLang = PAGE_FILTERS[label];
+  if (!expectedByLang) {
+    // optional: 여러 페이지를 공통 헬퍼로 훑을 때, 아직 수집하지 않은 페이지에서
+    // 테스트를 깨뜨리지 않고 넘어가기 위한 옵션
+    if (options.optional) {
+      cy.log(`[${label}] pageFilters.js 에 기대값 없음 → 필터 검증 스킵`);
+      return;
+    }
+    throw new Error(
+      `pageFilters.js 에 "${label}" 기대값이 없습니다. `
+      + 'ColumnSettingDump.cy.js 를 돌려 수집한 뒤 갱신하세요.'
+    );
+  }
+
+  const pad = (n) => String(n).padStart(2, '0');
+  const ymd = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  const today = new Date();
+  const weekAgo = new Date();
+  weekAgo.setDate(weekAgo.getDate() - 7);
+
+  // 기대값의 날짜 토큰 처리.
+  //  - 당일/7일 범위는 실제 날짜로 바꿔 정확히 비교한다.
+  //  - {ANY_*}는 페이지마다 기준이 다른 범위(예: 로그 > 서버 > 명령전송 은 89일)라
+  //    날짜 값은 검증하지 않고 형식만 맞는지 본다.
+  const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, (m) => `\\${m}`);
+  const TOKEN_RE = {
+    '{TODAY_TIME_RANGE}': () => esc(`${ymd(today)} 00:00 ~ ${ymd(today)} 23:59`),
+    '{WEEK_RANGE}': () => esc(`${ymd(weekAgo)} ~ ${ymd(today)}`),
+    '{ANY_TIME_RANGE}': () => '\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2} ~ \\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}',
+    '{ANY_DATE_RANGE}': () => '\\d{4}-\\d{2}-\\d{2} ~ \\d{4}-\\d{2}-\\d{2}',
+  };
+  const toRegex = (t) => {
+    const body = t.split(/(\{[A-Z_]+\})/)
+      .map((p) => (TOKEN_RE[p] ? TOKEN_RE[p]() : esc(p)))
+      .join('');
+    return new RegExp(`^${body}$`);
+  };
+
+  // 실패 메시지에 보여줄 사람이 읽는 형태
+  const resolve = (t) => t
+    .replace(/\{TODAY_TIME_RANGE\}/g, `${ymd(today)} 00:00 ~ ${ymd(today)} 23:59`)
+    .replace(/\{WEEK_RANGE\}/g, `${ymd(weekAgo)} ~ ${ymd(today)}`)
+    .replace(/\{ANY_TIME_RANGE\}/g, 'YYYY-MM-DD HH:MM ~ YYYY-MM-DD HH:MM')
+    .replace(/\{ANY_DATE_RANGE\}/g, 'YYYY-MM-DD ~ YYYY-MM-DD');
+
+  // .should(콜백) 은 통과할 때까지 재시도한다.
+  //  - 하위 탭을 막 클릭한 직후에는 이전 탭의 필터가 잠깐 남아 있어(렌더 지연)
+  //    한 번만 읽으면 엉뚱한 탭의 텍스트를 검사하게 된다.
+  //  - antd Tabs 는 비활성 탭 패널을 DOM 에 남기므로 :visible 로 걸러야
+  //    숨어 있는 이전 탭의 필터가 섞이지 않는다.
+  cy.get(selector, { timeout }).filter(':visible').first().should(($el) => {
+    const actual = String($el.text()).replace(/\s+/g, ' ').trim();
+    const langs = Object.keys(expectedByLang);
+    const matched = langs.find((l) => toRegex(expectedByLang[l]).test(actual));
+
+    if (matched) {
+      // 일치했더라도 그 화면 언어에 맞지 않는 텍스트가 섞여 있으면 실패시킨다.
+      // (Cypress 의 chai 에는 expect.fail 이 없으므로 일반 단언으로 표현한다)
+      const foreign = findForeignText(matched, actual);
+      expect(
+        foreign.join(' / '),
+        `${label} (${matched}) 필터 영역에 해당 언어가 아닌 텍스트가 있습니다`
+          + ` — 전체: ${actual}`
+      ).to.eq('');
+      return;
+    }
+
+    // 어느 언어와도 안 맞으면, 가장 비슷한 언어를 골라 차이를 보여준다
+    const score = (l) => {
+      const e = resolve(expectedByLang[l]);
+      let i = 0;
+      while (i < e.length && i < actual.length && e[i] === actual[i]) i += 1;
+      return i;
+    };
+    const closest = langs.reduce((a, b) => (score(b) > score(a) ? b : a), langs[0]);
+    const at = score(closest);
+
+    // 실제 텍스트가 "다른 페이지"의 기대값과 정확히 일치하는지 찾아본다.
+    // 탭 전환이 안 돼서 이전 화면을 검증하는 경우가 잦은데, 이 한 줄이면 바로 드러난다.
+    let actuallyOn = null;
+    Object.keys(PAGE_FILTERS).some((otherLabel) => Object.keys(PAGE_FILTERS[otherLabel])
+      .some((l) => {
+        if (!toRegex(PAGE_FILTERS[otherLabel][l]).test(actual)) return false;
+        actuallyOn = `${otherLabel} (${l})`;
+        return true;
+      }));
+
+    expect(
+      actual,
+      `${label} 필터 영역이 KR/EN/JP/CN 기대값 중 어느 것과도 일치하지 않습니다.\n`
+      + (actuallyOn
+        ? `  ※ 실제 화면은 "${actuallyOn}" 입니다 — 탭/페이지 전환이 안 된 것으로 보입니다.\n`
+        : '')
+      + `  가장 근접: ${closest} (앞 ${at}자 일치)\n`
+      + `  기대(${closest}): ...${resolve(expectedByLang[closest]).slice(Math.max(0, at - 20), at + 60)}\n`
+      + `  실제        : ...${actual.slice(Math.max(0, at - 20), at + 60)}`
+    ).to.eq(resolve(expectedByLang[closest]));
   });
 });
 
@@ -521,4 +783,224 @@ Cypress.Commands.add('runConfirmContextMenuAction', (itemSelector, pageDesc, opt
     cy.languagePack(pageDesc);
     cy.get(confirmSelector).click({ force: true });
   });
+});
+
+// =====================================================================
+// 컬럼 표시(ProTable ColumnSetting) 드롭다운 유틸
+//
+//  목록은 rc-virtual-list 가상 스크롤이라 화면에 보이는 노드만 DOM에 존재하고
+//  DOM 순서와 화면 표시 순서도 다를 수 있다. 그래서 스크롤하며 세로 좌표 기준으로
+//  수집한다. 검증은 순서(index)와 체크 여부만 비교하므로 표시 언어와 무관하다.
+// =====================================================================
+
+// 좌측 조직 트리에도 .ant-tree-treenode 가 있으므로, 체크박스를 가진 노드만 =
+// 컬럼 표시 드롭다운의 트리 노드로 한정한다.
+//
+// :visible 이 반드시 필요하다. antd 는 드롭다운을 닫아도 오버레이를 DOM 에 남겨두고
+// display:none 으로만 감추기 때문에, :visible 없이는 "닫힌 드롭다운의 옛 노드"가
+// 그대로 잡힌다. 그러면 (1) 열림 확인이 무조건 통과하고 (2) 닫힘 감지가 실패해
+// 재오픈을 건너뛰며 (3) 숨은 노드는 크기가 0이라 스크롤도 먹지 않는다.
+// → 항상 같은 개수만 수집되고 스크롤이 무의미해진다.
+const COLUMN_NODES = '.ant-tree-treenode:has(.ant-tree-checkbox):visible';
+const COLUMN_SETTING_DEFAULTS = {
+  settingButton: '.ant-pro-table-list-toolbar-setting-items > :nth-child(2) > .anticon > svg',
+  resetButton: '.ant-space-item > .ant-typography',
+  scrollStep: 60,
+  scrollTimes: 20,
+};
+
+const colChecked = ($node) =>
+  $node.find('.ant-tree-checkbox').hasClass('ant-tree-checkbox-checked');
+const colTitle = ($node) =>
+  ($node.find('.ant-tree-title').text() || '').replace(/\s+/g, ' ').trim();
+
+// 설정 버튼 클릭.
+// antd Tabs 는 비활성 탭 패널을 DOM 에 남겨두므로(destroyInactiveTabPane 기본 false),
+// 하위 탭을 오갈수록 숨은 테이블의 설정 버튼이 누적되어 셀렉터가 여러 개를 잡는다.
+// → cy.click() 이 "can only be called on a single element" 로 실패한다.
+// 보이는 것만 남기고, 그래도 여러 개면 첫 번째를 쓰고 경고를 남긴다.
+const clickSettingButton = (settingButton) => {
+  cy.get(settingButton).filter(':visible').then(($btns) => {
+    if ($btns.length > 1) {
+      cy.log(`컬럼 표시 설정 버튼이 ${$btns.length}개 보임 → 첫 번째 사용`);
+    }
+    cy.wrap($btns.first()).click();
+  });
+};
+
+// 설정 버튼 클릭 → 드롭다운 열기
+const openColumnSetting = (settingButton) => {
+  clickSettingButton(settingButton);
+  // 보이는 트리 노드가 나타날 때까지 대기 (숨은 잔여 노드로는 통과하지 않는다)
+  cy.get(COLUMN_NODES, { timeout: 10000 }).should('have.length.greaterThan', 0);
+  cy.wait(500);
+};
+
+// 목록을 위 → 아래로 스크롤하며 처음 등장한 노드를 순서대로 collected 에 채운다.
+// 컬럼명은 중복 수집을 막는 식별자로만 쓴다.
+const collectColumnStates = (collected, { scrollStep, scrollTimes }) => {
+  const seen = new Set();
+
+  const captureVisible = () =>
+    cy.get(COLUMN_NODES).then(($nodes) => {
+      // 가상 목록은 DOM 순서와 화면 표시 순서가 다를 수 있어 세로 좌표로 정렬한다
+      $nodes.toArray()
+        .sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top)
+        .forEach((el) => {
+          const $node = Cypress.$(el);
+          const title = colTitle($node);
+          if (!title || seen.has(title)) return;
+          seen.add(title);
+          collected.push({ title, checked: colChecked($node) });
+        });
+    });
+
+  // 트리의 조상 중 실제로 스크롤되는 요소(가상 목록 holder)를 찾아 스크롤한다.
+  // body/html 도 스크롤 가능할 수 있으므로 가장 안쪽(depth 큰) 요소를 고른다.
+  const domDepth = (el) => {
+    let d = 0;
+    for (let cur = el; cur.parentElement; cur = cur.parentElement) d += 1;
+    return d;
+  };
+  // 스크롤 대상을 못 찾으면(= 목록이 숨어 있거나 스크롤이 없으면) 알 수 있게 기록해 둔다
+  const scrollInfo = { found: false, scrollHeight: 0, clientHeight: 0 };
+  const scrollListTo = (y) =>
+    cy.get(COLUMN_NODES).first().parents().then(($parents) => {
+      const scroller = $parents.toArray()
+        .filter((el) => el.scrollHeight > el.clientHeight + 5)
+        .sort((a, b) => domDepth(b) - domDepth(a))[0];
+      if (!scroller) return;
+      scrollInfo.found = true;
+      scrollInfo.scrollHeight = scroller.scrollHeight;
+      scrollInfo.clientHeight = scroller.clientHeight;
+      cy.wrap(scroller).scrollTo(0, y, { ensureScrollable: false });
+    });
+
+  scrollListTo(0);
+  captureVisible();
+  Array.from({ length: scrollTimes }, (_, i) => (i + 1) * scrollStep).forEach((y) => {
+    scrollListTo(y);
+    cy.wait(100);
+    captureVisible();
+  });
+
+  // 고정 스텝(scrollStep * scrollTimes)이 목록 높이보다 짧을 수 있으므로
+  // 마지막에 끝까지 내려 남은 항목을 반드시 수집한다
+  scrollListTo(1000000);
+  cy.wait(200);
+  captureVisible();
+
+  cy.then(() => {
+    if (!scrollInfo.found) {
+      cy.log('스크롤 가능한 목록 컨테이너를 찾지 못함 '
+        + '→ 드롭다운이 닫혀 있거나 항목이 모두 보이는 상태일 수 있음');
+    } else {
+      cy.log(`목록 스크롤 영역: scrollHeight=${scrollInfo.scrollHeight}, `
+        + `clientHeight=${scrollInfo.clientHeight}`);
+    }
+  });
+};
+
+// '초기화' 클릭. 초기화 링크는 '컬럼 표시' 제목 줄 안에 있는데, 같은 클래스 조합이
+// 화면 다른 곳에도 있을 수 있어 제목 영역으로 한정하고 없을 때만 기본 셀렉터로 돌아간다.
+// 초기화 시 테이블이 다시 그려지며 드롭다운이 닫히는 경우가 있어, 닫혔으면 다시 연다.
+const clickColumnSettingReset = ({ settingButton, resetButton }, label) => {
+  cy.get('body').then(($body) => {
+    const scoped = `.ant-pro-table-column-setting-title ${resetButton}`;
+    const sel = $body.find(scoped).filter(':visible').length ? scoped : resetButton;
+    cy.get(sel).filter(':visible').last().click();
+  });
+  cy.wait(1000);
+
+  cy.get('body').then(($body) => {
+    if (!$body.find(COLUMN_NODES).length) {
+      cy.log(`[${label}] 초기화 후 드롭다운이 닫힘 → 설정 버튼 재클릭`);
+      clickSettingButton(settingButton);
+      cy.wait(500);
+    }
+  });
+  cy.get(COLUMN_NODES, { timeout: 10000 }).should('have.length.greaterThan', 0);
+};
+
+// 드롭다운 닫기.
+// 좌표 클릭은 Cypress 의 actionability 검사에 걸려 "element is being covered by
+// another element" 로 실패할 수 있다(앱이 전체 화면 레이아웃이라 (0,0)이 항상 덮여 있음).
+// 닫기는 검증 대상이 아니므로 force 로 통과시키고, Escape 도 함께 보낸다.
+const closeColumnSetting = () => {
+  cy.get('body').type('{esc}', { force: true });
+  cy.get('body').click(0, 0, { force: true });
+};
+
+// ---------------------------------------------------------------------
+// 컬럼 표시 '초기화' 동작 검증
+//   설정 버튼 → 드롭다운 열기 → 첫 노드 체크 반전 → 초기화 → 전체 컬럼 상태 비교
+//   expectedStates: [{ ko: '컬럼명', checked: true|false }, ...]  (ko 는 실패 메시지용)
+// ---------------------------------------------------------------------
+Cypress.Commands.add('assertColumnSettingReset', (expectedStates, options = {}) => {
+  const opts = { ...COLUMN_SETTING_DEFAULTS, ...options };
+  const label = options.label || '컬럼 표시';
+
+  openColumnSetting(opts.settingButton);
+
+  // 초기화가 실제로 되돌리는지 확인하기 위해 목록 첫 노드의 체크 상태를 반전시킨다.
+  // 가상 스크롤이라 DOM 첫 노드가 항상 목록 1번은 아니므로, 특정 컬럼을 가정하지 않고
+  // 클릭 직전 상태를 기록해 두고 반전 여부만 비교한다.
+  const toggled = {};
+  cy.get(COLUMN_NODES).eq(0).then(($node) => {
+    toggled.title = colTitle($node);
+    toggled.before = colChecked($node);
+    cy.log(`[${label}] 반전 대상 컬럼: "${toggled.title}" (클릭 전 ${toggled.before ? '체크' : '해제'})`);
+  });
+  cy.get(COLUMN_NODES).eq(0).find('.ant-tree-checkbox-inner').click();
+  cy.get(COLUMN_NODES).eq(0).should(($node) => {
+    expect(colTitle($node), '반전 대상 컬럼이 클릭 후에도 첫 노드인지').to.eq(toggled.title);
+    expect(colChecked($node), `"${toggled.title}" 체크 상태가 클릭으로 반전됨`)
+      .to.eq(!toggled.before);
+  });
+
+  clickColumnSettingReset(opts, label);
+
+  const collected = [];
+  collectColumnStates(collected, opts);
+
+  cy.then(() => {
+    cy.log(`[${label}] 수집된 컬럼 ${collected.length}개: `
+      + collected.map((c, i) => `${i + 1}.${c.title}[${c.checked ? 'V' : '-'}]`).join(' '));
+    expect(
+      collected.length,
+      `${label} 목록 항목 수 (수집됨: ${collected.map((c) => c.title).join(' / ')})`
+    ).to.eq(expectedStates.length);
+
+    expectedStates.forEach(({ ko, checked }, i) => {
+      expect(
+        collected[i].checked,
+        `${i + 1}번째 컬럼 "${ko}"(화면 표기 "${collected[i].title}") 은(는) `
+          + `초기화 후 ${checked ? '체크' : '해제'} 상태여야 함`
+      ).to.eq(checked);
+    });
+  });
+
+  closeColumnSetting();
+});
+
+// ---------------------------------------------------------------------
+// 컬럼 표시 '초기화' 직후의 기본 상태를 수집만 해서 반환 (검증 없음)
+//   기대값 배열을 손으로 적는 대신 실제 화면에서 뽑아내기 위한 용도.
+//   cy.dumpColumnSettingDefaults('현황 > 에이전트').then((cols) => ...)
+// ---------------------------------------------------------------------
+Cypress.Commands.add('dumpColumnSettingDefaults', (label, options = {}) => {
+  const opts = { ...COLUMN_SETTING_DEFAULTS, ...options };
+
+  openColumnSetting(opts.settingButton);
+  clickColumnSettingReset(opts, label);
+
+  const collected = [];
+  collectColumnStates(collected, opts);
+
+  closeColumnSetting();
+
+  // 주의: 값을 반환하는 cy.then 안에서 다시 cy.* 를 큐에 넣으면 Cypress 는
+  // 반환값이 아니라 마지막 큐 명령의 결과를 넘긴다. 그러면 .then((r) => ...) 이
+  // 수집 결과 대신 DOM 요소를 받게 되므로, 여기서는 순수하게 값만 반환한다.
+  return cy.then(() => ({ label, columns: collected }));
 });

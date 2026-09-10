@@ -3,6 +3,13 @@
 const MODE = 'TTS';   // 'TTS' | 'TTSC'(운영) | 'TTSC_STG'(스테이징)
 // ▲▲▲
 
+// 전체 테스트를 수행할 표시 언어 — 'KR' | 'EN' | 'JP' | 'CN'
+// 로그인 세션을 만들 때 이 언어로 전환하고 그 상태를 세션 스냅샷에 담으므로,
+// 2-3 이후가 아니라 "모든" 테스트가 이 언어로 실행된다.
+// null 로 두면 언어를 바꾸지 않고 계정 기본 언어를 사용한다.
+// 실행 시 재정의: npx cypress run --env lang=JP
+const LANG = Cypress.env('lang') || 'KR';
+
 // 모드별 접속 커맨드/계정 설정 — TTSC와 TTSC_STG는 접속 대상만 다르고 기능은 동일
 const MODE_CONFIG = {
   TTS: { loginCommand: 'loginTTS', id: 'admin01', password: '!Incasys1' },
@@ -20,7 +27,11 @@ describe(`${MODE} E2E 자동화 테스트`, () => {
 
   // 모드별 로그인 (정상 계정)
   const loginByMode = (options) =>
-    cy[MODE_CONFIG[MODE].loginCommand](MODE_CONFIG[MODE].id, MODE_CONFIG[MODE].password, options);
+    cy[MODE_CONFIG[MODE].loginCommand](
+      MODE_CONFIG[MODE].id,
+      MODE_CONFIG[MODE].password,
+      { lang: LANG, ...options },
+    );
   // 잘못된/특정 자격증명 로그인 (1-1~1-3 검증용)
   // 로그인 실패 검증 테스트는 { expectSuccess: false } 를 넘겨야
   // "로그인 완료 대기(로그인 페이지 이탈)"를 건너뛴다
@@ -103,28 +114,12 @@ describe(`${MODE} E2E 자동화 테스트`, () => {
     });
 
     it('2-3) 언어를 변경할 수 있다', () => {
-      // 언어팩 처리 검사할 언어 있는 경우 해당 부분만 주석 해제하세요
-
-      // //[한국어(KR)]
-      // cy.get('.ant-row > .ant-select > .ant-select-selector > .ant-select-selection-item').click()
-      // cy.get('.ant-select-item-option-content').contains('KR').click()
-      // cy.wait(1000)
-
-      // [영어(EN)]
-      cy.get('.ant-row > .ant-select > .ant-select-selector > .ant-select-selection-item').click()
-      cy.get('.ant-select-item-option-content').contains('EN').click()
-      cy.wait(1000)
-
-      // //[일본어(JP)]
-      // cy.get('.ant-row > .ant-select > .ant-select-selector > .ant-select-selection-item').click()
-      // cy.get('.ant-select-item-option-content').contains('JP').click()
-      // cy.wait(1000)
-
-      // // [중국어(CN)]
-      // cy.get('.ant-row > .ant-select > .ant-select-selector > .ant-select-selection-item').click()
-      // cy.get('.ant-select-item-option-content').contains('CN').click()
-      // cy.wait(1000)
-
+      // 검사할 언어는 파일 상단 LANG 상수로 지정한다 ('KR' | 'EN' | 'JP' | 'CN').
+      // 로그인 세션 생성 시에도 같은 언어를 적용하므로, 이 테스트뿐 아니라
+      // 이후 모든 테스트가 LANG 언어로 실행된다.
+      // (cy.session 이 매번 "로그인 직후 스냅샷"을 복원하기 때문에, 여기서만 바꾸면
+      //  다음 테스트에서 원래 언어로 되돌아간다 — commands.js 의 applyLanguage 참고)
+      cy.setLanguage(LANG);
       cy.languagePack('대시보드 > 에이전트');
     });
 
@@ -789,14 +784,14 @@ describe(`${MODE} E2E 자동화 테스트`, () => {
     const openCreateOrgModal = () => {
       openOrgContextMenu();
       cy.get('.react-contexify__submenu .react-contexify__item')
-        .eq(3)
+        .eq(4)
         .click({ force: true });
     };
 
     const openCreateUserModal = () => {
       openOrgContextMenu();
       cy.get('.react-contexify__submenu .react-contexify__item')
-        .eq(5)
+        .eq(6)
         .click({ force: true });
     };
 
@@ -940,6 +935,7 @@ describe(`${MODE} E2E 자동화 테스트`, () => {
         { selector: '[style="opacity: 1; order: 3;"] > .ant-menu-title-content > a' },
         { selector: '[style="opacity: 1; order: 4;"] > .ant-menu-title-content > a' },
         { selector: '[style="opacity: 1; order: 5;"] > .ant-menu-title-content > a' },
+        { selector: '[style="opacity: 1; order: 6;"] > .ant-menu-title-content > a' }, 
       ];
 
       tabs.forEach((tab) => {
@@ -983,8 +979,9 @@ describe(`${MODE} E2E 자동화 테스트`, () => {
     const runContextMenuAction = (itemIndex, desc, needLeftClick = false) =>
       cy.runContextMenuAction(itemIndex, desc, { needLeftClick });
 
-    it('8-1) 페이지 진입 확인', () => {
+    it('8-1) 페이지 진입 확인, 필터링 항목 검증', () => {
       cy.languagePack(PAGE_DESC);
+      cy.assertPageFilters('현황 > 에이전트');
     });
 
     // 여기서 true 값은 우클릭 전 좌클릭 수행 여부임
@@ -1127,6 +1124,45 @@ describe(`${MODE} E2E 자동화 테스트`, () => {
         cy.get('.ant-modal-close-x:visible').click();
       });
     });
+
+    // ── 컬럼 표시 '초기화' 기본값 (현황 > 에이전트) ─────────────────────────
+    // 초기화 클릭 시 복원되어야 하는 컬럼 순서와 체크 상태.
+    // 검증은 순서(index)+체크여부 기준이라 화면 표시 언어와 무관하며,
+    // ko 라벨은 실패 메시지 가독성을 위한 것이다. (cy.assertColumnSettingReset)
+    const AGENT_DEFAULT_COLUMNS = [
+      { ko: 'guid',          checked: false },
+      { ko: '온/오프라인',    checked: true  },
+      { ko: '이슈',           checked: true  },
+      { ko: '플러그인',       checked: true  },
+      { ko: '보안 상태',      checked: true  },
+      { ko: '사용자 명',      checked: true  },
+      { ko: '사용자 ID',      checked: false },
+      { ko: 'PC 명',          checked: true  },
+      { ko: '직책',           checked: true  },
+      { ko: '직급',           checked: false },
+      { ko: 'Email',          checked: false },
+      { ko: '전화번호',       checked: false },
+      { ko: '조직',           checked: true  },
+      { ko: '전체조직',       checked: false },
+      { ko: 'IP',             checked: true  },
+      { ko: 'MAC',            checked: true  },
+      { ko: '모듈 상태',      checked: true  },
+      { ko: '버전 정보',      checked: false },
+      { ko: 'OS',             checked: true  },
+      { ko: '용도',           checked: true  },
+      { ko: '온라인 일시',    checked: true  },
+      { ko: '장기 미접속',    checked: true  },
+      { ko: '설치 일시',      checked: false },
+      { ko: '명령 현황',      checked: true  },
+      { ko: '정책 고정',      checked: true  },
+      { ko: '기간 정책',      checked: true  },
+      { ko: '오프라인 정책',  checked: true  },
+      { ko: '비고',           checked: false },
+    ];
+
+    it('8-31) 컬럼 표시 초기화 시 기본 컬럼 체크 상태로 복원된다', () => {
+      cy.assertColumnSettingReset(AGENT_DEFAULT_COLUMNS, { label: PAGE_DESC });
+    });
   });
 
   describe('9) 현황 - 엔드포인트', () => {
@@ -1164,8 +1200,9 @@ describe(`${MODE} E2E 자동화 테스트`, () => {
     const runContextMenuAction = (itemIndex, desc, needLeftClick = false) =>
       cy.runContextMenuAction(itemIndex, desc, { needLeftClick });
 
-    it('9-1) 페이지 진입 확인', () => {
+    it('9-1) 페이지 진입 확인, 필터링 항목 검증', () => {
       cy.languagePack(PAGE_DESC);
+      cy.assertPageFilters('현황 > 엔드포인트');
     });
 
     it('9-2) 악성코드 > 기본검사 우측 컨택스트 매뉴 확인', () => {
@@ -1210,6 +1247,60 @@ describe(`${MODE} E2E 자동화 테스트`, () => {
         cy.languagePack('현황 > 엔드포인트 > 사용자 상세정보');
         cy.get('.ant-modal-close-x:visible').click();
       });
+    });
+
+    // ── 컬럼 표시 '초기화' 기본값 (현황 > 엔드포인트 > 일반 정보) ────────────
+    const ENDPOINT_DEFAULT_COLUMNS = [
+      { ko: 'guid',            checked: false },
+      { ko: '온/오프라인',      checked: true  },
+      { ko: '이슈',             checked: true  },
+      { ko: '보안 상태',        checked: true  },
+      { ko: '사용자 명',        checked: true  },
+      { ko: '사용자 ID',        checked: false },
+      { ko: '조직',             checked: true  },
+      { ko: '전체조직',         checked: false },
+      { ko: 'IP',               checked: true  },
+      { ko: 'PC 명',            checked: false },
+      { ko: 'OS',               checked: true  },
+      { ko: '모듈 상태',        checked: true  },
+      { ko: '모듈 버전',        checked: true  },
+      { ko: '모듈업데이트 일시', checked: false },
+      { ko: '엔진 상태',        checked: true  },
+      { ko: '엔진 버전',        checked: true  },
+      { ko: '엔진업데이트 일시', checked: true  },
+      { ko: '최근 검사',        checked: false },
+      { ko: '악성코드 수',      checked: true  },
+      { ko: '최종검사 일시',    checked: true  },
+      { ko: '명령 현황',        checked: true  },
+    ];
+
+    it('9-7) 컬럼 표시 초기화 시 기본 컬럼 체크 상태로 복원된다', () => {
+      cy.assertColumnSettingReset(ENDPOINT_DEFAULT_COLUMNS, { label: '현황 > 엔드포인트' });
+    });
+
+    // 검역소 컨텍스트 메뉴는 서브메뉴가 아닌 1depth 메뉴라 항목 셀렉터를 바꿔줘야 한다.
+    // ('N 개 선택됨' 헤더는 비활성 항목이므로 제외 → 복원/삭제/복원 및 삭제 가 0,1,2)
+    // 닫기는 모달 닫기 버튼 또는 confirm 의 '취소' 중 존재하는 쪽을 누른다.
+    // 확인(OK)은 누르지 않으므로 삭제/복원이 실제로 수행되지 않는다.
+    const runQuarantineMenuAction = (itemIndex, desc, needLeftClick = false) =>
+      cy.runContextMenuAction(itemIndex, desc, {
+        needLeftClick,
+        menuItemSelector: '.react-contexify__item:not(.react-contexify__item--disabled)',
+        closeSelector: '.ant-modal-close-x:visible, .ant-modal-confirm-btns > .ant-btn-default',
+      });
+
+    it('9-8) 검역소 탭 진입 및 우측 컨택스트 매뉴 확인, 필터링 항목 검증', () => {
+      cy.collapseOrgTree();
+      cy.openSubTab('quarantine');
+      cy.wait(2000);
+      cy.languagePack(`${PAGE_DESC} > 검역소`);
+      cy.assertPageFilters('현황 > 엔드포인트 > 검역소');
+
+      runQuarantineMenuAction(0, `${PAGE_DESC} > 검역소 > 복원`, true);
+      cy.wait(1000);
+      runQuarantineMenuAction(1, `${PAGE_DESC} > 검역소 > 삭제`);
+      cy.wait(1000);
+      runQuarantineMenuAction(2, `${PAGE_DESC} > 검역소 > 복원 및 삭제`);
     });
   });
 
@@ -1258,9 +1349,10 @@ describe(`${MODE} E2E 자동화 테스트`, () => {
         needLeftClick: true,
       });
 
-    it('10-1) 현황 > 매체제어 > 일반정보 페이지 진입 및 매체제어 업데이트 팝업 창 확인', () => {
+    it('10-1) 현황 > 매체제어 > 일반정보 페이지 진입 및 매체제어 업데이트 팝업 창 확인, 필터링 항목 검증', () => {
       cy.languagePack(`${PAGE_DESC} > 일반정보`);
       cy.wait(1000);
+      cy.assertPageFilters('현황 > 매체제어');
       if (isTTS) {
         runContextMenuAction(0, '현황 > 롤백 > 매체제어', true); // TTS 전용(롤백 메뉴 존재)
         cy.wait(1000);
@@ -1270,22 +1362,28 @@ describe(`${MODE} E2E 자동화 테스트`, () => {
       }
     });
 
-    it('10-2) 매체 사용 신청 페이지 확인', () => {
-      cy.get('[data-node-key="mediaUseConnect"]').click();
+    it('10-2) 매체 사용 신청 페이지 확인, 필터링 항목 검증', () => {
+      cy.collapseOrgTree();
+      cy.openSubTab('mediaUseConnect');
       cy.wait(1000);
       cy.languagePack(`${PAGE_DESC} > 매체 사용 신청`);
+      cy.assertPageFilters('현황 > 매체제어 > 매체 사용 신청');
     });
 
-    it('10-3) 일반 USB 사용 신청 페이지 확인', () => {
-      cy.get('[data-node-key="normalUSBUseconnect"]').click();
+    it('10-3) 일반 USB 사용 신청 페이지 확인, 필터링 항목 검증', () => {
+      cy.collapseOrgTree();
+      cy.openSubTab('normalUSBUseconnect');
       cy.wait(1000);
       cy.languagePack(`${PAGE_DESC} > 일반 USB 사용 신청`);
+      cy.assertPageFilters('현황 > 매체제어 > 일반 USB 사용 신청');
     });
 
-    it('10-4) 저장장치 관리 페이지 진입 및 허용/차단 컨텍스트 메뉴 확인', () => {
-      cy.get('[data-node-key="externalStorageException"]').click();
+    it('10-4) 저장장치 관리 페이지 진입 및 허용/차단 컨텍스트 메뉴 확인, 필터링 항목 검증', () => {
+      cy.collapseOrgTree();
+      cy.openSubTab('externalStorageException');
       cy.wait(1000);
       cy.languagePack(`${PAGE_DESC} > 외장형저장장치 관리`);
+      cy.assertPageFilters('현황 > 매체제어 > 저장장치 관리');
 
       runAllowAction(`${PAGE_DESC} > 외장형저장장치 관리 > 허용`);
       cy.wait(1000);
@@ -1293,15 +1391,44 @@ describe(`${MODE} E2E 자동화 테스트`, () => {
       runBlockAction(`${PAGE_DESC} > 외장형저장장치 관리 > 차단`);
     });
 
-    it('10-5) HID 장치 관리 페이지 진입 및 허용/차단 컨텍스트 메뉴 확인', () => {
-      cy.get('[data-node-key="hIDKeyboardSetting"]').click();
+    it('10-5) HID 장치 관리 페이지 진입 및 허용/차단 컨텍스트 메뉴 확인, 필터링 항목 검증', () => {
+      cy.collapseOrgTree();
+      cy.openSubTab('hIDKeyboardSetting');
       cy.wait(1000);
       cy.languagePack(`${PAGE_DESC} > HID 장치 관리`);
+      cy.assertPageFilters('현황 > 매체제어 > HID 장치 관리');
 
       runAllowAction(`${PAGE_DESC} > HID 장치 관리 > 허용`);
       cy.wait(1000);
 
       runBlockAction(`${PAGE_DESC} > HID 장치 관리 > 차단`);
+    });
+
+    // 컬럼 표시 '초기화' 기본값 (현황 > 매체제어 > 일반정보)
+    // ColumnSettingDump.cy.js 로 실제 화면에서 수집한 값
+    const MEDIA_DEFAULT_COLUMNS = [
+      { ko: 'guid',                checked: false },
+      { ko: '온/오프라인',          checked: true  },
+      { ko: '사용자 명',            checked: true  },
+      { ko: '사용자 ID',            checked: true  },
+      { ko: '직급',                 checked: true  },
+      { ko: '조직',                 checked: true  },
+      { ko: '전체조직',             checked: false },
+      { ko: 'IP',                   checked: true  },
+      { ko: 'MAC',                  checked: true  },
+      { ko: 'PC 명',                checked: true  },
+      { ko: '모듈 상태',            checked: true  },
+      { ko: '버전 정보',            checked: true  },
+      { ko: 'OS',                   checked: true  },
+      { ko: '보안 상태',            checked: true  },
+      { ko: '온라인 일시',          checked: true  },
+      { ko: '설치 일시',            checked: true  },
+      { ko: '매체제어 승인권자',    checked: true  },
+      { ko: 'USB 장치 승인권자',    checked: true  },
+    ];
+
+    it('10-6) 컬럼 표시 초기화 시 기본 컬럼 체크 상태로 복원된다', () => {
+      cy.assertColumnSettingReset(MEDIA_DEFAULT_COLUMNS, { label: `${PAGE_DESC} > 일반정보` });
     });
   });
   // 언어팩 누락 누적 요약은 commands.js의 전역 after()에서 공통 출력된다.
@@ -1338,10 +1465,11 @@ describe(`${MODE} E2E 자동화 테스트`, () => {
     const runConfirmContextMenuAction = (itemSelector, desc) =>
       cy.runConfirmContextMenuAction(itemSelector, desc);
 
-    it('11-1) 일반정보 페이지 진입 및 미승인 컨텍스트 메뉴 클릭 확인', () => {
+    it('11-1) 일반정보 페이지 진입 및 미승인 컨텍스트 메뉴 클릭 확인, 필터링 항목 검증', () => {
       cy.get('[style="opacity: 1; order: 3;"] > .ant-menu-title-content > a').click();
       cy.wait(1000);
       cy.languagePack('현황 > 보안USB > 일반정보');
+      cy.assertPageFilters('현황 > 보안USB');
 
       runContextMenuAction(0, '현황 > 보안USB > 일반정보 > 사용승인 > 미승인', {
         needLeftClick: true,
@@ -1370,31 +1498,55 @@ describe(`${MODE} E2E 자동화 테스트`, () => {
       });
     });
 
-    it('11-4) 장치관리 페이지 진입 및 관리목록에서 삭제 컨텍스트 메뉴 클릭 확인', () => {
-      cy.get('[data-node-key="deviceInfo"]').click();
+    it('11-4) 장치관리 페이지 진입 및 관리목록에서 삭제 컨텍스트 메뉴 클릭 확인, 필터링 항목 검증', () => {
+      cy.collapseOrgTree();
+      cy.openSubTab('deviceInfo');
       cy.wait(1000);
       cy.languagePack('현황 > 보안USB > 장치관리');
+      cy.assertPageFilters('현황 > 보안USB > 장치관리');
 
       runContextMenuAction(0, '현황 > 보안USB > 장치관리 > 관리목록에서 삭제', {
         needLeftClick: true,
       });
     });
 
-    it('11-5) 보안 USB 반출 페이지 확인', () => {
-      cy.get('[data-node-key="sercurityUSBexportInfo"]').click();
+    it('11-5) 보안 USB 반출 페이지 확인, 필터링 항목 검증', () => {
+      cy.collapseOrgTree();
+      cy.openSubTab('sercurityUSBexportInfo');
       cy.wait(1000);
       cy.languagePack('현황 > 보안USB > 보안 USB 방출');
+      cy.assertPageFilters('현황 > 보안USB > 보안 USB 반출');
     });
 
-    it('11-6) 보안 USB 반입 페이지 확인', () => {
-      cy.get('[data-node-key="sercurityUSBImportInfo"]').click();
+    it('11-6) 보안 USB 반입 페이지 확인, 필터링 항목 검증', () => {
+      cy.collapseOrgTree();
+      cy.openSubTab('sercurityUSBImportInfo');
       cy.wait(1000);
       cy.languagePack('현황 > 보안USB > 보안 USB 반입');
+      cy.assertPageFilters('현황 > 보안USB > 보안 USB 반입');
     });
 
-    it('11-7) 관리번호 페이지 진입 및 조직별 관리번호 분배 팝업 창 확인', () => {
-      cy.get('[data-node-key="manageNumberInfo"]').click();
+    it('11-7) 보안 USB 비밀번호 재설정 페이지 확인, 필터링 항목 검증', () => {
+      cy.collapseOrgTree();
+      cy.openSubTab('sercurityUSBResetInfo');
       cy.wait(1000);
+      cy.languagePack('현황 > 보안USB > 보안 USB 비밀번호 재설정');
+      cy.assertPageFilters('현황 > 보안USB > 보안 USB 비밀번호 재설정');
+    });
+
+    it('11-8) 보안 USB 사전발급신청 페이지 확인, 필터링 항목 검증', () => {
+      cy.collapseOrgTree();
+      cy.openSubTab('sercurityUSBIssueRequest');
+      cy.wait(1000);
+      cy.languagePack('현황 > 보안USB > 보안 USB 사전발급신청');
+      cy.assertPageFilters('현황 > 보안USB > 보안 USB 사전발급신청');
+    });
+
+    it('11-9) 관리번호 페이지 진입 및 조직별 관리번호 분배 팝업 창 확인, 필터링 항목 검증', () => {
+      cy.collapseOrgTree();
+      cy.openSubTab('manageNumberInfo');
+      cy.wait(1000);
+      cy.assertPageFilters('현황 > 보안USB > 관리번호');
       cy.get('.ant-checkbox-input').check();
       cy.wait(1000);
       cy.languagePack('현황 > 보안USB > 관리번호');
@@ -1421,16 +1573,52 @@ describe(`${MODE} E2E 자동화 테스트`, () => {
       cy.get('.ant-modal-close-x:visible').click({ force: true });
     });
 
-    it('11-8) 점검대장 페이지 및 점검 팝업 창 확인', () => {
-      cy.get('.organization_tree_showbtn').click() // 다른 언어로 할 경우 점검대장 페이지 탭이 짤려서 조직도 닫기버튼 추가한거임
-      cy.get('[data-node-key="checkListInfo"]').click();
+    it('11-10) 점검대장 페이지 및 점검 팝업 창 확인, 필터링 항목 검증', () => {
+      // 조직도를 접어야 점검대장 탭이 잘리지 않는다 (이미 접혀 있으면 그대로 둔다)
+      cy.collapseOrgTree();
+      cy.openSubTab('checkListInfo');
       cy.wait(2500);
       cy.languagePack('현황 > 보안USB > 점검대장');
+      cy.assertPageFilters('현황 > 보안USB > 점검대장');
 
       cy.get('[style="display: flex; align-items: center; gap: 8px;"] > :nth-child(3)').click();
       cy.wait(1000);
       cy.languagePack('현황 > 보안USB > 점검대장 > 점검 팝업');
       cy.get('.ant-modal-close-x:visible').click({ force: true });
+    });
+
+    // 컬럼 표시 '초기화' 기본값 (현황 > 보안USB > 일반정보)
+    // ColumnSettingDump.cy.js 로 실제 화면에서 수집한 값
+    const SECURITY_USB_DEFAULT_COLUMNS = [
+      { ko: 'guid',                 checked: false },
+      { ko: '관리번호',             checked: true  },
+      { ko: '용도',                 checked: true  },
+      { ko: '사용자 명',            checked: true  },
+      { ko: '사용자 ID',            checked: true  },
+      { ko: '조직',                 checked: true  },
+      { ko: '전체조직',             checked: false },
+      { ko: 'VID',                  checked: true  },
+      { ko: 'PID',                  checked: true  },
+      { ko: 'serial 번호',          checked: true  },
+      { ko: 'Chipset 정보',         checked: true  },
+      { ko: '최초 등록일자',        checked: true  },
+      { ko: '사용 등록일자',        checked: true  },
+      { ko: '사용승인',             checked: true  },
+      { ko: '사용시작일',           checked: true  },
+      { ko: '사용만료일',           checked: true  },
+      { ko: '미승인 반출 허용',     checked: true  },
+      { ko: '반출입상태',           checked: true  },
+      { ko: '상태',                 checked: true  },
+      { ko: '보안USB 승인권자',     checked: true  },
+      { ko: '비고',                 checked: true  },
+    ];
+
+    it('11-11) 컬럼 표시 초기화 시 기본 컬럼 체크 상태로 복원된다', () => {
+      // 이 섹션은 beforeEach 가 2depth 탭을 되돌리지 않으므로(testIsolation=false),
+      // 앞 테스트가 이동해 둔 탭(점검대장 등)에서 시작하지 않도록 명시적으로 재진입한다
+      goSecurityUsbPage();
+      cy.wait(2000);
+      cy.assertColumnSettingReset(SECURITY_USB_DEFAULT_COLUMNS, { label: '현황 > 보안USB > 일반정보' });
     });
   });
   if (isTTS) {
@@ -1451,8 +1639,9 @@ describe(`${MODE} E2E 자동화 테스트`, () => {
       const runContextMenuAction = (itemIndex, desc, needLeftClick = false) =>
         cy.runContextMenuAction(itemIndex, desc, { needLeftClick });
 
-      it('12-1) 현황 > 자산관리 > 일반정보 페이지 진입 및 롤백 팝업 창 확인', () => {
+      it('12-1) 현황 > 자산관리 > 일반정보 페이지 진입 및 롤백 팝업 창 확인, 필터링 항목 검증', () => {
         cy.languagePack(PAGE_DESC);
+        cy.assertPageFilters('현황 > 자산관리');
         runContextMenuAction(0, '현황 > 자산관리 > 일반정보 > 롤백 > 자산관리', true);
       });
 
@@ -1461,16 +1650,40 @@ describe(`${MODE} E2E 자동화 테스트`, () => {
         runContextMenuAction(1, '현황 > 자산관리 > 일반정보 > 업데이트 > 자산관리', true);
       });
 
-      it('12-3) 현황 > 자산관리 > 시스템 반출 페이지 확인', () => {
+      it('12-3) 현황 > 자산관리 > 시스템 반출 페이지 확인, 필터링 항목 검증', () => {
         cy.languagePack(PAGE_DESC);
-        cy.contains('[data-node-key]', /시스템 반출|System Export|システム持ち出し|系统导出/).click();
+        cy.collapseOrgTree();
+        cy.contains('[data-node-key]', /시스템 반출|System Export|システム持ち出し|系统导出/).click({ force: true });
         cy.languagePack('현황 > 자산관리 > 시스템 반출');
+        cy.assertPageFilters('현황 > 자산관리 > 시스템 반출');
       });
 
-      it('12-4) 현황 > 자산관리 > 시스템 반입 페이지 확인', () => {
+      it('12-4) 현황 > 자산관리 > 시스템 반입 페이지 확인, 필터링 항목 검증', () => {
         cy.languagePack(PAGE_DESC);
-        cy.contains('[data-node-key]', /시스템 반입|System Import|システム持ち込み|系统导入/).click();
+        cy.collapseOrgTree();
+        cy.contains('[data-node-key]', /시스템 반입|System Import|システム持ち込み|系统导入/).click({ force: true });
         cy.languagePack('현황 > 자산관리 > 시스템 반입');
+        cy.assertPageFilters('현황 > 자산관리 > 시스템 반입');
+      });
+
+      // 컬럼 표시 '초기화' 기본값 (현황 > 자산관리 > 일반정보)
+      // ColumnSettingDump.cy.js 로 실제 화면에서 수집한 값
+      const ASSET_DEFAULT_COLUMNS = [
+        { ko: 'guid',                    checked: false },
+        { ko: '온/오프라인',              checked: true  },
+        { ko: '사용자 명',                checked: true  },
+        { ko: '사용자 ID',                checked: true  },
+        { ko: '조직',                     checked: true  },
+        { ko: '전체조직',                 checked: false },
+        { ko: '대표 IP',                  checked: true  },
+        { ko: 'PC 명',                    checked: true  },
+        { ko: 'OS',                       checked: true  },
+        { ko: '상태',                     checked: true  },
+        { ko: '시스템 반출 승인권자',     checked: true  },
+      ];
+
+      it('12-5) 컬럼 표시 초기화 시 기본 컬럼 체크 상태로 복원된다', () => {
+        cy.assertColumnSettingReset(ASSET_DEFAULT_COLUMNS, { label: `${PAGE_DESC} > 일반정보` });
       });
 
     });
@@ -1493,8 +1706,9 @@ describe(`${MODE} E2E 자동화 테스트`, () => {
     const runContextMenuAction = (itemIndex, desc, needLeftClick = false) =>
       cy.runContextMenuAction(itemIndex, desc, { needLeftClick });
 
-    it('13-1) 현황 > 정책 페이지 진입 및 정책 배포 팝업 창 확인', () => {
+    it('13-1) 현황 > 정책 페이지 진입 및 정책 배포 팝업 창 확인, 필터링 항목 검증', () => {
       cy.languagePack(PAGE_DESC);
+      cy.assertPageFilters('현황 > 정책');
       runContextMenuAction(0, '현황 > 정책 > 정책 > 정책배포', true);
     });
 
@@ -1516,6 +1730,27 @@ describe(`${MODE} E2E 자동화 테스트`, () => {
     it('13-4) 현황 > 정책 페이지 진입 및 정책 고정 장치 설정 팝업 창 확인', () => {
       cy.languagePack(PAGE_DESC);
       runContextMenuAction(3, '현황 > 정책 > 정책 > 정책 고정 장치 설정', true);
+    });
+
+    // 컬럼 표시 '초기화' 기본값 (현황 > 정책)
+    // ColumnSettingDump.cy.js 로 실제 화면에서 수집한 값
+    const POLICY_DEFAULT_COLUMNS = [
+      { ko: 'guid',        checked: false },
+      { ko: '사용자 명',    checked: true  },
+      { ko: '사용자 ID',    checked: true  },
+      { ko: 'IP',           checked: true  },
+      { ko: 'OS',           checked: true  },
+      { ko: '에이전트',     checked: true  },
+      { ko: '엔드포인트',   checked: true  },
+      { ko: '매체제어',     checked: true  },
+      { ko: '방화벽',       checked: true  },
+      { ko: '자체보호',     checked: true  },
+      { ko: '보안USB',      checked: true  },
+      { ko: '자산관리',     checked: true  },
+    ];
+
+    it('13-5) 컬럼 표시 초기화 시 기본 컬럼 체크 상태로 복원된다', () => {
+      cy.assertColumnSettingReset(POLICY_DEFAULT_COLUMNS, { label: PAGE_DESC });
     });
   });
 
@@ -1554,9 +1789,31 @@ describe(`${MODE} E2E 자동화 테스트`, () => {
       });
     };
 
-    it('14-1) 현황 > 명령전송 페이지 진입 및 명령전송 상세정보 팝업 확인', () => {
+    it('14-1) 현황 > 명령전송 페이지 진입 및 명령전송 상세정보 팝업 확인, 필터링 항목 검증', () => {
       cy.languagePack(PAGE_DESC);
+      cy.assertPageFilters('현황 > 명령전송');
       clickRandomCommandDetail();
+    });
+
+    // 컬럼 표시 '초기화' 기본값 (현황 > 명령전송)
+    // ColumnSettingDump.cy.js 로 실제 화면에서 수집한 값
+    const COMMAND_DEFAULT_COLUMNS = [
+      { ko: '명령',        checked: true  },
+      { ko: '시작시간',    checked: true  },
+      { ko: '대상',        checked: true  },
+      { ko: '대기',        checked: true  },
+      { ko: '진행',        checked: true  },
+      { ko: '완료',        checked: true  },
+      { ko: '성공',        checked: true  },
+      { ko: '실패',        checked: true  },
+      { ko: '취소',        checked: true  },
+      { ko: '사용자 명',   checked: true  },
+      { ko: '사용자 ID',   checked: false },
+      { ko: 'IP',          checked: false },
+    ];
+
+    it('14-2) 컬럼 표시 초기화 시 기본 컬럼 체크 상태로 복원된다', () => {
+      cy.assertColumnSettingReset(COMMAND_DEFAULT_COLUMNS, { label: PAGE_DESC });
     });
   });
 
@@ -2359,6 +2616,162 @@ describe(`${MODE} E2E 자동화 테스트`, () => {
       server: /서버|Server|サーバー|服务器/,
     };
 
+    // ── 컬럼 표시 '초기화' 기본값 ─────────────────────────────────────────
+    // ColumnSettingDump.cy.js 로 각 상위 탭 진입 직후(기본 하위 탭)에서 수집한 값.
+    // 검증은 순서(index)+체크여부 기준이라 화면 표시 언어와 무관하다.
+    // 로그 > 에이전트 (13개)
+    const LOG_AGENT_DEFAULT_COLUMNS = [
+      { ko: 'NO.',           checked: true  },
+      { ko: 'guid',          checked: false },
+      { ko: '일자',          checked: false },
+      { ko: '에이전트 일시', checked: true  },
+      { ko: '사용자 명',     checked: true  },
+      { ko: '사용자 ID',     checked: true  },
+      { ko: '조직',          checked: true  },
+      { ko: '전체조직',      checked: true  },
+      { ko: '로컬 IP',       checked: true  },
+      { ko: 'PC 명',         checked: true  },
+      { ko: 'OS',            checked: true  },
+      { ko: '행위',          checked: true  },
+      { ko: '결과',          checked: true  },
+    ];
+
+    // 로그 > 엔드포인트 (17개)
+    const LOG_ENDPOINT_DEFAULT_COLUMNS = [
+      { ko: 'NO.',           checked: true  },
+      { ko: 'guid',          checked: false },
+      { ko: '일자',          checked: false },
+      { ko: '에이전트 일시', checked: true  },
+      { ko: '사용자 명',     checked: true  },
+      { ko: '사용자 ID',     checked: true  },
+      { ko: '조직',          checked: true  },
+      { ko: '로컬 IP',       checked: true  },
+      { ko: '행위',          checked: true  },
+      { ko: '진단명',        checked: true  },
+      { ko: 'MAC',           checked: false },
+      { ko: '엔진명',        checked: true  },
+      { ko: '엔진 버전',     checked: false },
+      { ko: '파일 경로',     checked: true  },
+      { ko: 'HASH',          checked: false },
+      { ko: 'ML HASH',       checked: false },
+      { ko: '결과',          checked: true  },
+    ];
+
+    // 로그 > 방화벽 (15개)
+    const LOG_FIREWALL_DEFAULT_COLUMNS = [
+      { ko: 'NO.',           checked: true  },
+      { ko: 'guid',          checked: false },
+      { ko: '일자',          checked: false },
+      { ko: '에이전트 일시', checked: true  },
+      { ko: '사용자 명',     checked: true  },
+      { ko: '사용자 ID',     checked: true  },
+      { ko: '조직',          checked: false },
+      { ko: 'IP',            checked: true  },
+      { ko: 'OS',            checked: true  },
+      { ko: '원격지 IP',     checked: true  },
+      { ko: '원격지 PORT',   checked: true  },
+      { ko: '프로토콜',      checked: true  },
+      { ko: '방향',          checked: true  },
+      { ko: '파일 경로',     checked: true  },
+      { ko: '결과',          checked: true  },
+    ];
+
+    // 로그 > 매체제어 (23개)
+    const LOG_MEDIA_DEFAULT_COLUMNS = [
+      { ko: 'NO.',           checked: true  },
+      { ko: 'guid',          checked: false },
+      { ko: '일자',          checked: false },
+      { ko: '에이전트 일시', checked: true  },
+      { ko: '사용자 명',     checked: true  },
+      { ko: '사용자 ID',     checked: true  },
+      { ko: '조직',          checked: true  },
+      { ko: '전체조직',      checked: true  },
+      { ko: '로컬 IP',       checked: true  },
+      { ko: 'PC 명',         checked: true  },
+      { ko: 'OS',            checked: true  },
+      { ko: '장치 구분',     checked: true  },
+      { ko: '예외 관리',     checked: true  },
+      { ko: '접근 유형',     checked: true  },
+      { ko: '상태',          checked: true  },
+      { ko: 'VID',           checked: true  },
+      { ko: 'PID',           checked: true  },
+      { ko: 'serial 번호',   checked: true  },
+      { ko: '프로세스 명',   checked: true  },
+      { ko: '접근 대상',     checked: true  },
+      { ko: '파일 용량',     checked: true  },
+      { ko: 'SRC. 경로',     checked: true  },
+      { ko: 'DST. 경로',     checked: true  },
+    ];
+
+    // 로그 > 보안USB (21개)
+    const LOG_SECURITY_USB_DEFAULT_COLUMNS = [
+      { ko: 'NO.',           checked: true  },
+      { ko: 'guid',          checked: false },
+      { ko: '일자',          checked: false },
+      { ko: '에이전트 일시', checked: true  },
+      { ko: '관리번호',      checked: true  },
+      { ko: '용도',          checked: true  },
+      { ko: '사용자 명',     checked: true  },
+      { ko: '사용자 ID',     checked: true  },
+      { ko: '조직',          checked: true  },
+      { ko: '전체조직',      checked: true  },
+      { ko: '사용PC PC 명',  checked: true  },
+      { ko: '사용PC MAC',    checked: true  },
+      { ko: '사용PC IP',     checked: true  },
+      { ko: 'VID',           checked: true  },
+      { ko: 'PID',           checked: true  },
+      { ko: 'serial 번호',   checked: true  },
+      { ko: 'Chipset 정보',  checked: true  },
+      { ko: '에이전트 상태', checked: true  },
+      { ko: '보안 USB 상태', checked: true  },
+      { ko: '행위',          checked: true  },
+      { ko: '결과',          checked: true  },
+    ];
+
+    // 로그 > 자산관리 (11개)
+    const LOG_ASSET_DEFAULT_COLUMNS = [
+      { ko: 'NO.',           checked: true  },
+      { ko: '에이전트 일시', checked: true  },
+      { ko: '사용자 명',     checked: true  },
+      { ko: '사용자 ID',     checked: true  },
+      { ko: '조직',          checked: true  },
+      { ko: '전체조직',      checked: true  },
+      { ko: 'PC 명',         checked: true  },
+      { ko: 'OS',            checked: true  },
+      { ko: '카테고리',      checked: true  },
+      { ko: '프로그램 명',   checked: true  },
+      { ko: '상태',          checked: true  },
+    ];
+
+    // 로그 > 자체보호 (14개)
+    const LOG_SELF_PROTECT_DEFAULT_COLUMNS = [
+      { ko: 'NO.',           checked: true  },
+      { ko: 'guid',          checked: false },
+      { ko: '일자',          checked: false },
+      { ko: '에이전트 일시', checked: true  },
+      { ko: '사용자 명',     checked: true  },
+      { ko: '사용자 ID',     checked: true  },
+      { ko: '조직',          checked: false },
+      { ko: '전체조직',      checked: true  },
+      { ko: '로컬 IP',       checked: true  },
+      { ko: 'OS',            checked: true  },
+      { ko: '행위',          checked: true  },
+      { ko: '접근 경로',     checked: true  },
+      { ko: '파일 경로',     checked: true  },
+      { ko: '결과',          checked: true  },
+    ];
+
+    // 로그 > 서버 (7개)
+    const LOG_SERVER_DEFAULT_COLUMNS = [
+      { ko: 'NO.',       checked: true  },
+      { ko: '일자',      checked: true  },
+      { ko: '사용자 명', checked: true  },
+      { ko: '사용자 ID', checked: true  },
+      { ko: '로컬 IP',   checked: true  },
+      { ko: '작업 이력', checked: true  },
+      { ko: '결과',      checked: true  },
+    ];
+
     beforeEach(() => {
       cy.viewport(1440, 900);
       loginByMode({ useSession: true });
@@ -2372,9 +2785,12 @@ describe(`${MODE} E2E 자동화 테스트`, () => {
     };
 
     const clickNodeAndCheck = (nodeKey, desc) => {
-      cy.get(`[data-node-key="${nodeKey}"]`).click();
+      cy.openSubTab(nodeKey);
       cy.wait(2000);
       cy.languagePack(desc);
+      // 필터 영역이 해당 페이지/언어에 맞게 표시되는지 확인 (pageFilters.js 기대값과 비교).
+      // 아직 수집하지 않은 페이지는 optional 로 넘어간다.
+      cy.assertPageFilters(desc, { optional: true });
     };
 
     it('23-1) 2depth 메뉴 반복 클릭', () => {
@@ -2387,24 +2803,31 @@ describe(`${MODE} E2E 자동화 테스트`, () => {
       }
     });
 
-    it('23-2) 로그 > 에이전트 전체 확인', () => {
+    it('23-2) 로그 > 에이전트 전체 확인, 컬럼 초기화·필터링 항목 검증', () => {
       openTabByLabel('agent');
+      cy.assertPageFilters('로그 > 에이전트');
+      cy.assertColumnSettingReset(LOG_AGENT_DEFAULT_COLUMNS, { label: '로그 > 에이전트' });
       clickNodeAndCheck('integrityLog', '로그 > 에이전트 > 무결성 검증');
       clickNodeAndCheck('selfTestLog', '로그 > 에이전트 > 자체 검증');
       clickNodeAndCheck('logCollection', '로그 > 에이전트 > 로그 수집');
       clickNodeAndCheck('event', '로그 > 에이전트 > 이벤트');
     });
 
-    it('23-3) 로그 > 엔드포인트 전체 확인', () => {
+    it('23-3) 로그 > 엔드포인트 전체 확인, 컬럼 초기화·필터링 항목 검증', () => {
       openTabByLabel('endpoint');
+      cy.assertPageFilters('로그 > 엔드포인트');
+      cy.assertColumnSettingReset(LOG_ENDPOINT_DEFAULT_COLUMNS, { label: '로그 > 엔드포인트' });
+      clickNodeAndCheck('quarantineLog', '로그 > 엔드포인트 > 검역소');
       clickNodeAndCheck('aptLog', '로그 > 엔드포인트 > 행위 기반');
       clickNodeAndCheck('mbrLog', '로그 > 엔드포인트 > MBR 보호');
       clickNodeAndCheck('ransomLog', '로그 > 엔드포인트 > 랜섬 웨어');
       clickNodeAndCheck('medicLog', '로그 > 엔드포인트 > 악성 코드');
     });
 
-    it('23-4) 로그 > 방화벽 전체 확인', () => {
+    it('23-4) 로그 > 방화벽 전체 확인, 컬럼 초기화·필터링 항목 검증', () => {
       openTabByLabel('firewall');
+      cy.assertPageFilters('로그 > 방화벽');
+      cy.assertColumnSettingReset(LOG_FIREWALL_DEFAULT_COLUMNS, { label: '로그 > 방화벽' });
       clickNodeAndCheck('intrusionBlockLog', '로그 > 방화벽 > 침입 차단');
       clickNodeAndCheck('intrusionPreventionLog', '로그 > 방화벽 > 침입 방지');
       clickNodeAndCheck('sharedFolderBlock', '로그 > 방화벽 > 공유폴더 차단');
@@ -2414,17 +2837,21 @@ describe(`${MODE} E2E 자동화 테스트`, () => {
       clickNodeAndCheck('programAuth', '로그 > 방화벽 > 프로그램 인증');
     });
 
-    it('23-5) 로그 > 매체제어 전체 확인', () => {
+    it('23-5) 로그 > 매체제어 전체 확인, 컬럼 초기화·필터링 항목 검증', () => {
       openTabByLabel('media');
+      cy.assertPageFilters('로그 > 매체제어');
+      cy.assertColumnSettingReset(LOG_MEDIA_DEFAULT_COLUMNS, { label: '로그 > 매체제어' });
       clickNodeAndCheck('MediaLog', '로그 > 매체제어 > 매체 사용');
-      clickNodeAndCheck('GeneralUSbUSeRegister', '로그 > 매체제어 > 일반 USB 사용');
+      clickNodeAndCheck('GeneralUSbUSeRegister', '로그 > 매체제어 > USB 장치 사용');
       clickNodeAndCheck('StorageDevice', '로그 > 매체제어 > 저장장치 관리');
       clickNodeAndCheck('HIDKeyboardLog', '로그 > 매체제어 > HID 장치 관리');
       clickNodeAndCheck('MediaEvent', '로그 > 매체제어 > 이벤트');
     });
 
-    it('23-6) 로그 > 보안USB 전체 확인', () => {
+    it('23-6) 로그 > 보안USB 전체 확인, 컬럼 초기화·필터링 항목 검증', () => {
       openTabByLabel('securityUsb');
+      cy.assertPageFilters('로그 > 보안USB');
+      cy.assertColumnSettingReset(LOG_SECURITY_USB_DEFAULT_COLUMNS, { label: '로그 > 보안USB' });
       clickNodeAndCheck('integrity', '로그 > 보안USB > 무결성 검증');
       clickNodeAndCheck('selfTest', '로그 > 보안USB > 자체 검증');
       clickNodeAndCheck('carryOut', '로그 > 보안USB > 보안 USB 반출');
@@ -2437,8 +2864,10 @@ describe(`${MODE} E2E 자동화 테스트`, () => {
       clickNodeAndCheck('policyUsbEvent', '로그 > 보안USB > 이벤트');
     });
 
-    itTTS('23-7) 로그 > 자산관리 전체 확인', () => {
+    itTTS('23-7) 로그 > 자산관리 전체 확인, 컬럼 초기화·필터링 항목 검증', () => {
       openTabByLabel('assetManage');
+      cy.assertPageFilters('로그 > 자산관리');
+      cy.assertColumnSettingReset(LOG_ASSET_DEFAULT_COLUMNS, { label: '로그 > 자산관리' });
       cy.contains('[role="tab"]', /시스템 반출|System Takeout|システム持ち出し|系统导出/).click();
       cy.languagePack('로그 > 자산관리 > 시스템 반출');
       cy.wait(2000);
@@ -2453,16 +2882,21 @@ describe(`${MODE} E2E 자동화 테스트`, () => {
       cy.wait(2000);
     });
 
-    it('23-8) 로그 > 자체보호 페이지 언어팩 확인', () => {
+    it('23-8) 로그 > 자체보호 페이지 언어팩 확인, 컬럼 초기화·필터링 항목 검증', () => {
       openTabByLabel('selfProtect');
+      cy.assertPageFilters('로그 > 자체보호');
+      cy.assertColumnSettingReset(LOG_SELF_PROTECT_DEFAULT_COLUMNS, { label: '로그 > 자체보호' });
       cy.languagePack('로그 > 자체보호');
     });
 
-    it('23-9) 로그 > 서버 페이지 언어팩 확인', () => {
+    it('23-9) 로그 > 서버 페이지 언어팩 확인, 컬럼 초기화·필터링 항목 검증', () => {
       openTabByLabel('server');
+      cy.assertPageFilters('로그 > 서버');
+      cy.assertColumnSettingReset(LOG_SERVER_DEFAULT_COLUMNS, { label: '로그 > 서버' });
       cy.languagePack('로그 > 서버');
 
       if (isTTS) {
+        clickNodeAndCheck('commandSend', '로그 > 서버 > 명령전송');
         clickNodeAndCheck('IntegrityLog', '로그 > 서버 > 무결성 검증');
         clickNodeAndCheck('SelfTestLog', '로그 > 서버 > 자체 검증');
         clickNodeAndCheck('Update', '로그 > 서버 > 업데이트');
@@ -2496,7 +2930,7 @@ describe(`${MODE} E2E 자동화 테스트`, () => {
     };
 
     const clickNodeAndCheck = (nodeKey, desc) => {
-      cy.get(`[data-node-key="${nodeKey}"]`).click();
+      cy.openSubTab(nodeKey);
       cy.wait(1000);
       cy.languagePack(desc);
     };
