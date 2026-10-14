@@ -1,0 +1,6 @@
+{
+  "webhookUrl": "https://prod-xx.logic.azure.com:443/workflows/.../triggers/manual/paths/invoke?...",
+  "shareDir": "",
+  "baseUrl": "",
+  "notifyOn": "always"
+}

@@ -45,6 +45,67 @@ module.exports = defineConfig({
       //   bash:        HTTP_PROXY=http://localhost:8090 HTTPS_PROXY=http://localhost:8090 NODE_TLS_REJECT_UNAUTHORIZED=0 npx cypress run
       // 변수 미설정 시 평소 E2E 실행에는 아무 영향 없음.
 
+      // === 실행 결과 저장 + 결과 보고서 자동 생성 ===
+      // cypress run 이 모두 끝나면(after:run) 테스트별 결과를 run-results.json 으로
+      // 남기고 scripts/test-report.cjs 로 HTML/Excel 보고서를 만든다.
+      // (cypress open 에서는 after:run 이 발생하지 않는다 — 그때는 아래 명령으로 생성)
+      //   node scripts/test-report.cjs
+      on("after:run", (results) => {
+        if (!results || !results.runs) return; // 실행 자체가 실패한 경우(브라우저 미기동 등)
+
+        const resultsDir = path.join(__dirname, "cypress/results");
+        fs.mkdirSync(resultsDir, { recursive: true });
+
+        const slim = {
+          generatedAt: new Date().toISOString(),
+          lang: config.env.lang || "KR",
+          cypressVersion: results.cypressVersion,
+          browserName: results.browserName,
+          browserVersion: results.browserVersion,
+          startedTestsAt: results.startedTestsAt,
+          endedTestsAt: results.endedTestsAt,
+          totalDuration: results.totalDuration,
+          totalTests: results.totalTests,
+          totalPassed: results.totalPassed,
+          totalFailed: results.totalFailed,
+          totalPending: results.totalPending,
+          totalSkipped: results.totalSkipped,
+          runs: results.runs.map((run) => ({
+            spec: { relative: run.spec.relative, name: run.spec.name },
+            stats: run.stats,
+            screenshots: (run.screenshots || []).map((s) => ({ name: s.name, path: s.path })),
+            tests: (run.tests || []).map((t) => ({
+              title: t.title,
+              state: t.state,
+              duration: t.duration,
+              displayError: t.displayError,
+              attempts: (t.attempts || []).map((a) => ({ state: a.state })),
+            })),
+          })),
+        };
+        fs.writeFileSync(path.join(resultsDir, "run-results.json"), JSON.stringify(slim, null, 2), "utf8");
+
+        let reportFiles = null;
+        try {
+          const { generate } = require("./scripts/test-report.cjs");
+          const { htmlPath, xlsxPath, sum } = generate();
+          reportFiles = { htmlPath, xlsxPath };
+          console.log(`\n[결과 보고서] 전체 ${sum.total} · 성공 ${sum.passed} · 실패 ${sum.failed} · 스킵 ${sum.pending + sum.skipped} · 성공률 ${sum.passRate}%`);
+          console.log(`  HTML : ${htmlPath}`);
+          console.log(`  Excel: ${xlsxPath}\n`);
+        } catch (e) {
+          // 보고서 생성 실패가 테스트 실행 결과를 가리지 않도록 경고만 남긴다
+          console.error(`[결과 보고서] 생성 실패: ${e.message}`);
+        }
+
+        // Teams 웹훅이 설정돼 있으면 결과 카드를 채널로 보낸다 (scripts/teams-notify.cjs 참고)
+        const teams = require("./scripts/teams-notify.cjs");
+        if (!teams.isConfigured()) return;
+        return teams.notify({ reportFiles })
+          .then((r) => console.log(r.sent ? `[Teams] 전송 완료` : `[Teams] 전송 안 함: ${r.reason}`))
+          .catch((e) => console.error(`[Teams] 전송 실패: ${e.message}`));
+      });
+
       on("task", {
 
         // 테스트 결과를 엑셀 파일에 "단일 결과"만 저장 (덮어쓰기)

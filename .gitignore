@@ -5,3 +5,6 @@
 /cypress/videos/
 /cypress/screenshots/
 node_modules/
+
+# Teams 웹훅 URL 등 로컬 설정 (커밋 금지)
+/scripts/teams.config.json
