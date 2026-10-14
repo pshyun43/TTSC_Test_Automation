@@ -344,6 +344,51 @@ Cypress.Commands.add('waitForPageReady', (options = {}) => {
   if (readySelector) cy.get(readySelector, { timeout }).should('be.visible');
 });
 
+// =====================================================================
+// 필터 검증 실패 메시지 유틸
+//
+// chai 의 expect(x, msg) 는 메시지 뒤에 "expected false to be true" 같은
+// 꼬리를 붙여 읽기 어렵다. 필터 검증은 비교 결과를 직접 정리한 메시지로
+// Error 를 던진다. (.should 콜백 안에서 던져도 Cypress 가 재시도한다)
+// =====================================================================
+const LANG_LABEL = { ko: '한국어', en: '영어', jp: '일본어', cn: '중국어', KR: '한국어', EN: '영어', JP: '일본어', CN: '중국어' };
+
+// 두 문자열의 공통 앞/뒤를 걷어내고 서로 다른 가운데 부분만 돌려준다.
+//   "…OS 상태요청일자: 2026-10-05 ~ 2026-10-12 장치 구분"
+//   "…OS 상태 장치 구분"
+//   → 기대에만 있음 "요청일자: 2026-10-05 ~ 2026-10-12", 실제에만 있음 ""
+const diffText = (expected, actual) => {
+  let head = 0;
+  while (head < expected.length && head < actual.length && expected[head] === actual[head]) head += 1;
+  let tail = 0;
+  while (
+    tail < expected.length - head && tail < actual.length - head
+    && expected[expected.length - 1 - tail] === actual[actual.length - 1 - tail]
+  ) tail += 1;
+  return {
+    before: expected.slice(Math.max(0, head - 25), head),
+    expectedOnly: expected.slice(head, expected.length - tail),
+    actualOnly: actual.slice(head, actual.length - tail),
+    after: expected.slice(expected.length - tail, expected.length - tail + 25),
+  };
+};
+
+const quote = (s) => (s === '' ? '(없음)' : `"${s}"`);
+
+// 차이 요약 블록. 앞뒤 문맥 + 기대/실제에만 있는 조각을 한눈에 보이게 한다.
+const formatDiff = (expected, actual) => {
+  const d = diffText(expected, actual);
+  return [
+    `  ▶ 차이 위치 : …${d.before}【 여기 】${d.after}…`,
+    `  ▶ 기대에만 있음 : ${quote(d.expectedOnly)}`,
+    `  ▶ 실제에만 있음 : ${quote(d.actualOnly)}`,
+  ].join('\n');
+};
+
+const failWith = (title, lines) => {
+  throw new Error(`${title}\n${lines.filter(Boolean).join('\n')}`);
+};
+
 // 필터 영역 다국어 텍스트 검증
 Cypress.Commands.add('filltering', ({
   requiredSets = [],
@@ -354,13 +399,35 @@ Cypress.Commands.add('filltering', ({
 }) => {
   const escapeRegExp = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-  cy.get(selector, { timeout }).invoke('text').then((fullText) => {
+  cy.get(selector, { timeout }).invoke('text').then((rawText) => {
+    const fullText = String(rawText);
+    const shown = fullText.replace(/\s+/g, ' ').trim();
     const allRequiredWords = requiredSets.flatMap((s) => s.words);
     const allAllowed = [...allRequiredWords, ...extraAllowed];
 
     if (requiredSets.length > 0) {
-      const hasValidSet = requiredSets.some((set) => set.words.every((w) => fullText.includes(w)));
-      expect(hasValidSet, failMessage).to.be.true;
+      // 언어 세트별로 어떤 단어가 있고 없는지 정리한다
+      const checked = requiredSets.map((set) => {
+        const found = set.words.filter((w) => fullText.includes(w));
+        const missing = set.words.filter((w) => !fullText.includes(w));
+        return { lang: set.lang, found, missing };
+      });
+      const hasValidSet = checked.some((c) => c.missing.length === 0);
+
+      if (!hasValidSet) {
+        // 가장 많이 맞은 언어를 화면 언어로 보고, 그 언어에서 빠진 단어를 보여준다
+        const closest = checked.reduce((a, b) => (b.found.length > a.found.length ? b : a), checked[0]);
+        const closestName = LANG_LABEL[closest.lang] || closest.lang;
+        failWith(`[필터 검증 실패] 필수 필터 항목이 없습니다 — ${failMessage}`, [
+          `  ▶ 화면 언어(추정) : ${closestName} (${closest.found.length}/${closest.found.length + closest.missing.length} 항목 일치)`,
+          `  ▶ 없는 항목 : ${closest.missing.map((w) => `"${w}"`).join(', ')}`,
+          closest.found.length ? `  ▶ 있는 항목 : ${closest.found.map((w) => `"${w}"`).join(', ')}` : '',
+          `  ▶ 실제 필터 텍스트 : "${shown}"`,
+          '  ▶ 언어별 결과 : ' + checked
+            .map((c) => `${LANG_LABEL[c.lang] || c.lang} ${c.missing.length === 0 ? '✓' : `✗(누락 ${c.missing.length})`}`)
+            .join(' / '),
+        ]);
+      }
 
       requiredSets.forEach((set) => {
         set.words.forEach((word) => {
@@ -369,7 +436,12 @@ Cypress.Commands.add('filltering', ({
             .filter((w) => w !== word && w.includes(word))
             .reduce((sum, w) => sum + (fullText.match(new RegExp(escapeRegExp(w), 'g')) || []).length, 0);
           const count = total - overlap;
-          expect(count, `필수 텍스트 "${word}" 가 ${count}번 발견됨 — 중복은 허용되지 않습니다.`).to.be.lte(1);
+          if (count > 1) {
+            failWith(`[필터 검증 실패] 필수 항목 "${word}" 이(가) 중복 표시됩니다`, [
+              `  ▶ 발견 횟수 : ${count}회 (허용 1회)`,
+              `  ▶ 실제 필터 텍스트 : "${shown}"`,
+            ]);
+          }
         });
       });
     }
@@ -383,7 +455,11 @@ Cypress.Commands.add('filltering', ({
       cy.log(`무시 가능한 잔여 텍스트(1글자 이하): "${stripped}"`);
       return;
     }
-    expect(stripped, `허용되지 않은 텍스트가 포함되어 있습니다: "${stripped}"`).to.eq('');
+    failWith('[필터 검증 실패] 허용 목록에 없는 필터 항목이 표시됩니다', [
+      `  ▶ 허용되지 않은 텍스트 : "${stripped}"`,
+      `  ▶ 실제 필터 텍스트 : "${shown}"`,
+      '  ▶ 조치 : 새로 생긴 필터면 extraAllowed 에 라벨(4개 언어)을 추가하세요',
+    ]);
   });
 });
 
@@ -546,11 +622,12 @@ Cypress.Commands.add('assertPageFilters', (label, options = {}) => {
       // 일치했더라도 그 화면 언어에 맞지 않는 텍스트가 섞여 있으면 실패시킨다.
       // (Cypress 의 chai 에는 expect.fail 이 없으므로 일반 단언으로 표현한다)
       const foreign = findForeignText(matched, actual);
-      expect(
-        foreign.join(' / '),
-        `${label} (${matched}) 필터 영역에 해당 언어가 아닌 텍스트가 있습니다`
-          + ` — 전체: ${actual}`
-      ).to.eq('');
+      if (foreign.length) {
+        failWith(`[필터 검증 실패] ${label} — ${LANG_LABEL[matched]}(${matched}) 화면에 다른 언어 텍스트가 섞여 있습니다`, [
+          `  ▶ 섞인 텍스트 : ${foreign.join(' / ')}`,
+          `  ▶ 실제 필터 텍스트 : "${actual}"`,
+        ]);
+      }
       return;
     }
 
@@ -574,16 +651,16 @@ Cypress.Commands.add('assertPageFilters', (label, options = {}) => {
         return true;
       }));
 
-    expect(
-      actual,
-      `${label} 필터 영역이 KR/EN/JP/CN 기대값 중 어느 것과도 일치하지 않습니다.\n`
-      + (actuallyOn
-        ? `  ※ 실제 화면은 "${actuallyOn}" 입니다 — 탭/페이지 전환이 안 된 것으로 보입니다.\n`
-        : '')
-      + `  가장 근접: ${closest} (앞 ${at}자 일치)\n`
-      + `  기대(${closest}): ...${resolve(expectedByLang[closest]).slice(Math.max(0, at - 20), at + 60)}\n`
-      + `  실제        : ...${actual.slice(Math.max(0, at - 20), at + 60)}`
-    ).to.eq(resolve(expectedByLang[closest]));
+    const expected = resolve(expectedByLang[closest]);
+    failWith(`[필터 검증 실패] ${label} — 필터 항목이 기대값(${LANG_LABEL[closest]} ${closest} 기준)과 다릅니다`, [
+      actuallyOn
+        ? `  ▶ 원인(추정) : 실제 화면은 "${actuallyOn}" 입니다 — 탭/페이지 전환이 안 된 것으로 보입니다`
+        : `  ▶ 원인(추정) : 필터 항목이 추가/삭제/변경됨 (앞 ${at}자까지 일치)`,
+      formatDiff(expected, actual),
+      `  ▶ 기대 전체 : "${expected}"`,
+      `  ▶ 실제 전체 : "${actual}"`,
+      '  ▶ 조치 : 화면 변경이 맞으면 ColumnSettingDump.cy.js 로 pageFilters.js 기대값을 다시 수집하세요',
+    ]);
   });
 });
 
