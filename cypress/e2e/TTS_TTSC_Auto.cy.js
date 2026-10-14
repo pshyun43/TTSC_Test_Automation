@@ -207,10 +207,10 @@ describe(`${MODE} E2E 자동화 테스트`, () => {
               { lang: 'cn', words: ['在线', '离线', '发生'] },
             ],
             extraAllowed: [
-              '플러그인', '보안 상태', '사용자 명', '사용자 ID', 'PC 명', '직급', 'IP', '모듈 상태', 'OS', '장기 미접속', '정책 고정', '기간 정책', '오프라인 정책', '비고',
-              'Plugin', 'Security Status', 'User name', 'User ID', 'PC name', 'Rank', 'IP', 'Module Status', 'OS', 'Long-term Inactivity', 'Policy Pinned', 'Period Policy', 'Offline Policy', 'Notes',
-              'プラグイン', 'セキュリティ状態', 'ユーザー名', 'ユーザーID', 'PC名', '職級', 'IP', 'モジュール状態', 'OS', '長期間未アクセス', 'ポリシー固定', '期間ポリシー', 'オフラインポリシー', '備考',
-              '插件', '安全状态', '用户名', '用户ID', 'PC名称', '职级', 'IP', '模块状态', 'OS', '长期未连接', '策略固定', '周期策略', '离线策略', '备注',
+              '플러그인', '보안 상태', '사용자 명', '사용자 ID', 'PC 명', '직급', '로컬 IP', '모듈 상태', 'OS', '장기 미접속', '정책 고정', '기간 정책', '오프라인 정책', '비고',
+              'Plugin', 'Security Status', 'User name', 'User ID', 'PC name', 'Rank', 'Local IP', 'Module Status', 'OS', 'Long-term Inactivity', 'Policy Pinned', 'Period Policy', 'Offline Policy', 'Notes',
+              'プラグイン', 'セキュリティ状態', 'ユーザー名', 'ユーザーID', 'PC名', '職級', 'ローカルIP', 'モジュール状態', 'OS', '長期間未アクセス', 'ポリシー固定', '期間ポリシー', 'オフラインポリシー', '備考',
+              '插件', '安全状态', '用户名', '用户ID', 'PC名称', '职级', '本地IP', '模块状态', 'OS', '长期未连接', '策略固定', '周期策略', '离线策略', '备注',
             ],
             failMessage:
               '한국어(온라인/오프라인/발생), 영어(Online/Offline/Occurrence), 일본어(オンライン/オフライン/検出), 중국어(在线/离线/发生) 세트 중 최소 1개는 전부 포함되어야 합니다.',
@@ -235,10 +235,10 @@ describe(`${MODE} E2E 자동화 테스트`, () => {
               { lang: 'cn', words: ['离线'] },
             ],
             extraAllowed: [
-              '이슈', '플러그인', '보안 상태', '사용자 명', '사용자 ID', 'PC 명', '직급', 'IP', '모듈 상태', 'OS', '장기 미접속', '정책 고정', '기간 정책', '오프라인 정책', '비고',
-              'Issue', 'Plugin', 'Security Status', 'User name', 'User ID', 'PC name', 'Rank', 'IP', 'Module Status', 'OS', 'Long-term Inactivity', 'Policy Pinned', 'Period Policy', 'Offline Policy', 'Notes',
-              '問題', 'プラグイン', 'セキュリティ状態', 'ユーザー名', 'ユーザーID', 'PC名', '職級', 'IP', 'モジュール状態', 'OS', '長期間未アクセス', 'ポリシー固定', '期間ポリシー', 'オフラインポリシー', '備考',
-              '问题', '插件', '安全状态', '用户名', '用户ID', 'PC名称', '职级', 'IP', '模块状态', 'OS', '长期未连接', '策略固定', '周期策略', '离线策略', '备注',
+              '이슈', '플러그인', '보안 상태', '사용자 명', '사용자 ID', 'PC 명', '직급', '로컬 IP', '모듈 상태', 'OS', '장기 미접속', '정책 고정', '기간 정책', '오프라인 정책', '비고',
+              'Issue', 'Plugin', 'Security Status', 'User name', 'User ID', 'PC name', 'Rank', 'Local IP', 'Module Status', 'OS', 'Long-term Inactivity', 'Policy Pinned', 'Period Policy', 'Offline Policy', 'Notes',
+              '問題', 'プラグイン', 'セキュリティ状態', 'ユーザー名', 'ユーザーID', 'PC名', '職級', 'ローカルIP', 'モジュール状態', 'OS', '長期間未アクセス', 'ポリシー固定', '期間ポリシー', 'オフラインポリシー', '備考',
+              '问题', '插件', '安全状态', '用户名', '用户ID', 'PC名称', '职级', '本地IP', '模块状态', 'OS', '长期未连接', '策略固定', '周期策略', '离线策略', '备注',
             ],
             failMessage:
               '한국어(오프라인), 영어(Offline), 일본어(オフライン), 중국어(离线) 세트 중 최소 1개는 포함되어야 합니다.',
@@ -262,10 +262,10 @@ describe(`${MODE} E2E 자동화 테스트`, () => {
               { lang: 'cn', words: ['离线', '适用'] },
             ],
             extraAllowed: [
-              '이슈', '플러그인', '보안 상태', '사용자 명', '사용자 ID', 'PC 명', '직급', 'IP', '모듈 상태', 'OS', '정책 고정', '기간 정책', '오프라인 정책', '비고',
-              'Issue', 'Plugin', 'Security Status', 'User name', 'User ID', 'PC name', 'Rank', 'IP', 'Module Status', 'OS', 'Policy Pinned', 'Period Policy', 'Offline Policy', 'Notes',
-              '問題', 'プラグイン', 'セキュリティ状態', 'ユーザー名', 'ユーザーID', 'PC名', '職級', 'IP', 'モジュール状態', 'OS', 'ポリシー固定', '期間ポリシー', 'オフラインポリシー', '備考',
-              '问题', '插件', '安全状态', '用户名', '用户ID', 'PC名称', '职级', 'IP', '模块状态', 'OS', '策略固定', '周期策略', '离线策略', '备注',
+              '이슈', '플러그인', '보안 상태', '사용자 명', '사용자 ID', 'PC 명', '직급', '로컬 IP', '모듈 상태', 'OS', '정책 고정', '기간 정책', '오프라인 정책', '비고',
+              'Issue', 'Plugin', 'Security Status', 'User name', 'User ID', 'PC name', 'Rank', 'Local IP', 'Module Status', 'OS', 'Policy Pinned', 'Period Policy', 'Offline Policy', 'Notes',
+              '問題', 'プラグイン', 'セキュリティ状態', 'ユーザー名', 'ユーザーID', 'PC名', '職級', 'ローカルIP', 'モジュール状態', 'OS', 'ポリシー固定', '期間ポリシー', 'オフラインポリシー', '備考',
+              '问题', '插件', '安全状态', '用户名', '用户ID', 'PC名称', '职级', '本地IP', '模块状态', 'OS', '策略固定', '周期策略', '离线策略', '备注',
             ],
             failMessage:
               '한국어(오프라인/해당), 영어(Offline/corresponding), 일본어(オフライン/該当), 중국어(离线/适用) 세트 중 최소 1개는 포함되어야 합니다.',
@@ -288,10 +288,10 @@ describe(`${MODE} E2E 자동화 테스트`, () => {
               { lang: 'cn', words: ['在线', '离线', '旧版本'] },
             ]),
             extraAllowed: [
-              '이슈', '플러그인', '보안 상태', '사용자 명', '사용자 ID', 'PC 명', '직급', 'IP', 'OS', '장기 미접속', '정책 고정', '기간 정책', '오프라인 정책', '비고',
-              'Issue', 'Plugin', 'Security Status', 'User name', 'User ID', 'PC name', 'Rank', 'IP', 'OS', 'Long-term Inactivity', 'Policy Pinned', 'Period Policy', 'Offline Policy', 'Notes',
-              '問題', 'プラグイン', 'セキュリティ状態', 'ユーザー名', 'ユーザーID', 'PC名', '職級', 'IP', 'OS', '長期間未アクセス', 'ポリシー固定', '期間ポリシー', 'オフラインポリシー', '備考',
-              '问题', '插件', '安全状态', '用户名', '用户ID', 'PC名称', '职级', 'IP', 'OS', '长期未连接', '策略固定', '周期策略', '离线策略', '备注',
+              '이슈', '플러그인', '보안 상태', '사용자 명', '사용자 ID', 'PC 명', '직급', '로컬 IP', 'OS', '장기 미접속', '정책 고정', '기간 정책', '오프라인 정책', '비고',
+              'Issue', 'Plugin', 'Security Status', 'User name', 'User ID', 'PC name', 'Rank', 'Local IP', 'OS', 'Long-term Inactivity', 'Policy Pinned', 'Period Policy', 'Offline Policy', 'Notes',
+              '問題', 'プラグイン', 'セキュリティ状態', 'ユーザー名', 'ユーザーID', 'PC名', '職級', 'ローカルIP', 'OS', '長期間未アクセス', 'ポリシー固定', '期間ポリシー', 'オフラインポリシー', '備考',
+              '问题', '插件', '安全状态', '用户名', '用户ID', 'PC名称', '职级', '本地IP', 'OS', '长期未连接', '策略固定', '周期策略', '离线策略', '备注',
             ],
             failMessage:
               '한국어(온라인/오프라인/구버전/롤백), 영어(Online/Offline/Old version/Rollback), 일본어(オンライン/オフライン/旧バージョン/ロールバック), 중국어(在线/离线/旧版本/回滚) 세트 중 최소 1개는 전부 포함되어야 합니다.'
@@ -366,10 +366,10 @@ describe(`${MODE} E2E 자동화 테스트`, () => {
               { lang: 'cn', words: ['在线', '离线', '发生'] },
             ],
             extraAllowed: [
-              '보안 상태', '사용자 명', '사용자 ID', 'IP', 'PC 명', 'OS', '모듈 상태', '엔진 상태', '최종검사 일시',
-              'Security Status', 'User name', 'User ID', 'IP', 'PC name', 'OS', 'Module Status', 'Engine Status', 'Last scan date and time',
-              'セキュリティ状態', 'ユーザー名', 'ユーザーID', 'IP', 'PC名', 'OS', 'モジュール状態', 'エンジン状態', '最終スキャン日時',
-              '安全状态', '用户名', '用户ID', 'IP', 'PC名称', 'OS', '模块状态', '引擎状态', '最后检查时间',
+              '보안 상태', '사용자 명', '사용자 ID', '로컬 IP', 'PC 명', 'OS', '모듈 상태', '엔진 상태', '최종검사 일시',
+              'Security Status', 'User name', 'User ID', 'Local IP', 'PC name', 'OS', 'Module Status', 'Engine Status', 'Last scan date and time',
+              'セキュリティ状態', 'ユーザー名', 'ユーザーID', 'ローカルIP', 'PC名', 'OS', 'モジュール状態', 'エンジン状態', '最終スキャン日時',
+              '安全状态', '用户名', '用户ID', '本地IP', 'PC名称', 'OS', '模块状态', '引擎状态', '最后检查时间',
             ],
             failMessage:
               '한국어(온라인/오프라인/발생), 영어(Online/Offline/Occurrence), 일본어(オンライン/オフライン/検出), 중국어(在线/离线/发生) 세트 중 최소 1개는 전부 포함되어야 합니다.',
@@ -392,10 +392,10 @@ describe(`${MODE} E2E 자동화 테스트`, () => {
               { lang: 'cn', words: ['离线'] },
             ],
             extraAllowed: [
-              '이슈', '보안 상태', '사용자 명', '사용자 ID', 'IP', 'PC 명', 'OS', '모듈 상태', '엔진 상태', '최종검사 일시',
-              'Issue', 'Security Status', 'User name', 'User ID', 'IP', 'PC name', 'OS', 'Module Status', 'Engine Status', 'Last scan date and time',
-              '問題', 'セキュリティ状態', 'ユーザー名', 'ユーザーID', 'IP', 'PC名', 'OS', 'モジュール状態', 'エンジン状態', '最終スキャン日時',
-              '问题', '安全状态', '用户名', '用户ID', 'IP', 'PC名称', 'OS', '模块状态', '引擎状态', '最后检查时间',
+              '이슈', '보안 상태', '사용자 명', '사용자 ID', '로컬 IP', 'PC 명', 'OS', '모듈 상태', '엔진 상태', '최종검사 일시',
+              'Issue', 'Security Status', 'User name', 'User ID', 'Local IP', 'PC name', 'OS', 'Module Status', 'Engine Status', 'Last scan date and time',
+              '問題', 'セキュリティ状態', 'ユーザー名', 'ユーザーID', 'ローカルIP', 'PC名', 'OS', 'モジュール状態', 'エンジン状態', '最終スキャン日時',
+              '问题', '安全状态', '用户名', '用户ID', '本地IP', 'PC名称', 'OS', '模块状态', '引擎状态', '最后检查时间',
             ],
             failMessage:
               '한국어(오프라인), 영어(Offline), 일본어(オフライン), 중국어(离线) 세트 중 최소 1개는 포함되어야 합니다.',
@@ -418,10 +418,10 @@ describe(`${MODE} E2E 자동화 테스트`, () => {
               { lang: 'cn', words: ['在线', '离线', '旧版本'] },
             ]),
             extraAllowed: [
-              '이슈', '보안 상태', '사용자 명', '사용자 ID', 'IP', 'PC 명', 'OS', '엔진 상태', '최종검사 일시',
-              'Issue', 'Security Status', 'User name', 'User ID', 'IP', 'PC name', 'OS', 'Engine Status', 'Last scan date and time',
-              '問題', 'セキュリティ状態', 'ユーザー名', 'ユーザーID', 'IP', 'PC名', 'OS', 'エンジン状態', '最終スキャン日時',
-              '问题', '安全状态', '用户名', '用户ID', 'IP', 'PC名称', 'OS', '引擎状态', '最后检查时间',
+              '이슈', '보안 상태', '사용자 명', '사용자 ID', '로컬 IP', 'PC 명', 'OS', '엔진 상태', '최종검사 일시',
+              'Issue', 'Security Status', 'User name', 'User ID', 'Local IP', 'PC name', 'OS', 'Engine Status', 'Last scan date and time',
+              '問題', 'セキュリティ状態', 'ユーザー名', 'ユーザーID', 'ローカルIP', 'PC名', 'OS', 'エンジン状態', '最終スキャン日時',
+              '问题', '安全状态', '用户名', '用户ID', '本地IP', 'PC名称', 'OS', '引擎状态', '最后检查时间',
             ],
             failMessage:
               '한국어(온라인/오프라인/구버전/롤백), 영어(Online/Offline/Old version/Rollback), 일본어(オンライン/オフライン/旧バージョン/ロールバック), 중국어(在线/离线/旧版本/回滚) 세트 중 최소 1개는 전부 포함되어야 합니다.',
@@ -444,10 +444,10 @@ describe(`${MODE} E2E 자동화 테스트`, () => {
               { lang: 'cn', words: ['在线', '离线', '旧版本'] },
             ]),
             extraAllowed: [
-              '이슈', '보안 상태', '사용자 명', '사용자 ID', 'IP', 'PC 명', 'OS', '모듈 상태', '최종검사 일시',
-              'Issue', 'Security Status', 'User name', 'User ID', 'IP', 'PC name', 'OS', 'Module Status', 'Last scan date and time',
-              '問題', 'セキュリティ状態', 'ユーザー名', 'ユーザーID', 'IP', 'PC名', 'OS', 'モジュール状態', '最終スキャン日時',
-              '问题', '安全状态', '用户名', '用户ID', 'IP', 'PC名称', 'OS', '模块状态', '最后检查时间',
+              '이슈', '보안 상태', '사용자 명', '사용자 ID', '로컬 IP', 'PC 명', 'OS', '모듈 상태', '최종검사 일시',
+              'Issue', 'Security Status', 'User name', 'User ID', 'Local IP', 'PC name', 'OS', 'Module Status', 'Last scan date and time',
+              '問題', 'セキュリティ状態', 'ユーザー名', 'ユーザーID', 'ローカルIP', 'PC名', 'OS', 'モジュール状態', '最終スキャン日時',
+              '问题', '安全状态', '用户名', '用户ID', '本地IP', 'PC名称', 'OS', '模块状态', '最后检查时间',
             ],
             failMessage:
               '한국어(온라인/오프라인/구버전/롤백), 영어(Online/Offline/Old version/Rollback), 일본어(オンライン/オフライン/旧バージョン/ロールバック), 중국어(在线/离线/旧版本/回滚) 세트 중 최소 1개는 전부 포함되어야 합니다.',
@@ -538,10 +538,10 @@ describe(`${MODE} E2E 자동화 테스트`, () => {
               { lang: 'cn', words: ['离线'] },
             ],
             extraAllowed: [
-              '사용자 명', '사용자 ID', 'IP', 'PC 명', '모듈 상태', 'OS', '보안 상태', '매체제어 승인권자', 'USB 장치 승인권자',
-              'User name', 'User ID', 'IP', 'PC name', 'Module Status', 'OS', 'Security Status', 'Media Control Authorization', 'USB Device Authorization',
-              'ユーザー名', 'ユーザーID', 'IP', 'PC名', 'モジュール状態', 'OS', 'セキュリティ状態', 'デバイス制御承認権', 'USBデバイス承認権',
-              '用户名', '用户ID', 'IP', 'PC名称', '模块状态', 'OS', '安全状态', '媒体控制授权', 'USB设备授权',
+              '사용자 명', '사용자 ID', '로컬 IP', 'PC 명', '모듈 상태', 'OS', '보안 상태', '매체제어 승인권자', 'USB 장치 승인권자',
+              'User name', 'User ID', 'Local IP', 'PC name', 'Module Status', 'OS', 'Security Status', 'Media Control Authorization', 'USB Device Authorization',
+              'ユーザー名', 'ユーザーID', 'ローカルIP', 'PC名', 'モジュール状態', 'OS', 'セキュリティ状態', 'デバイス制御承認権', 'USBデバイス承認権',
+              '用户名', '用户ID', '本地IP', 'PC名称', '模块状态', 'OS', '安全状态', '媒体控制授权', 'USB设备授权',
             ],
             failMessage:
               '한국어(오프라인), 영어(Offline), 일본어(オフライン), 중국어(离线) 세트 중 최소 1개는 포함되어야 합니다.',
@@ -566,18 +566,14 @@ describe(`${MODE} E2E 자동화 테스트`, () => {
       cy.clickIfExists(
         ':nth-child(4) > .ant-card > .ant-card-head > .ant-card-head-wrapper > .ant-card-extra > a > img',
         () => {
-          cy.buildRequiredSets().then((REQUIRED_SETS) => {
-            cy.filltering({
-              requiredSets: REQUIRED_SETS,
-              extraAllowed: [
-                '사용자 명', '사용자 ID', 'IP', 'PC 명', 'OS', '장치 구분', '상태',
-                'User name', 'User ID', 'IP', 'PC name', 'OS', 'Media Type', 'Status',
-                'ユーザー名', 'ユーザーID', 'IP', 'PC名', 'OS', 'デバイス種類', '状態',
-                '用户名', '用户ID', 'IP', 'PC名称', 'OS', '媒体类型', '状态',
-              ],
-              failMessage:
-                '한국어(요청일자), 영어(Request Date), 일본어(リクエスト日付), 중국어(请求日期) 세트 중 최소 1개는 포함되어야 합니다.',
-            });
+          // 요청일자 기본 필터가 화면에서 빠져(2026-10 확인) 필수 세트 없이 허용 라벨만 검증
+          cy.filltering({
+            extraAllowed: [
+              '사용자 명', '사용자 ID', '로컬 IP', 'PC 명', 'OS', '장치 구분', '상태',
+              'User name', 'User ID', 'Local IP', 'PC name', 'OS', 'Media Type', 'Status',
+              'ユーザー名', 'ユーザーID', 'ローカルIP', 'PC名', 'OS', 'デバイス種類', '状態',
+              '用户名', '用户ID', '本地IP', 'PC名称', 'OS', '媒体类型', '状态',
+            ],
           });
           cy.go('back')
         },
@@ -589,18 +585,14 @@ describe(`${MODE} E2E 자동화 테스트`, () => {
       cy.clickIfExists(
         ':nth-child(5) > .ant-card > .ant-card-head > .ant-card-head-wrapper > .ant-card-extra > a > img',
         () => {
-          cy.buildRequiredSets().then((REQUIRED_SETS) => {
-            cy.filltering({
-              requiredSets: REQUIRED_SETS,
-              extraAllowed: [
-                '사용자 명', '사용자 ID', 'PC 명', 'OS', 'VID', 'PID', 'serial 번호', '장치 구분', '용도', '상태',
-                'User name', 'User ID', 'PC name', 'OS', 'VID', 'PID', 'Serial Number', 'Media Type', 'Use', 'Status',
-                'ユーザー名', 'ユーザーID', 'PC名', 'OS', 'VID', 'PID', 'serial番号', 'デバイス種類', '用途', '状態',
-                '用户名', '用户ID', 'PC名称', 'OS', 'VID', 'PID', 'serial 编号', '媒体类型', '用途', '状态',
-              ],
-              failMessage:
-                '한국어(요청일자), 영어(Request Date), 일본어(リクエスト日付), 중국어(请求日期) 세트 중 최소 1개는 포함되어야 합니다.',
-            });
+          // 요청일자 기본 필터가 화면에서 빠져(2026-10 확인) 필수 세트 없이 허용 라벨만 검증
+          cy.filltering({
+            extraAllowed: [
+              '사용자 명', '사용자 ID', 'PC 명', 'OS', 'VID', 'PID', 'serial 번호', '장치 구분', '용도', '상태',
+              'User name', 'User ID', 'PC name', 'OS', 'VID', 'PID', 'Serial Number', 'Media Type', 'Use', 'Status',
+              'ユーザー名', 'ユーザーID', 'PC名', 'OS', 'VID', 'PID', 'serial番号', 'デバイス種類', '用途', '状態',
+              '用户名', '用户ID', 'PC名称', 'OS', 'VID', 'PID', 'serial 编号', '媒体类型', '用途', '状态',
+            ],
           });
           cy.go('back')
         },
@@ -916,8 +908,8 @@ describe(`${MODE} E2E 자동화 테스트`, () => {
     it('7-7) IP 필터링을 검증한다', () => {
       cy.wait(3000)
       cy.searchAndAssertContainsInTableColumn({
-        headerRegex: /^IP$/i,
-        label: 'IP',
+        headerRegex: /^(로컬\s*IP|Local\s*IP|ローカルIP|本地IP)$/i,
+        label: '로컬 IP',
         dropdownSelector:
           ':nth-child(9) > .ant-form-item > .ant-row > .ant-col > .ant-form-item-control-input > .ant-form-item-control-input-content > .ant-pro-core-field-dropdown-label > .ant-pro-core-field-label',
         inputSelector: '#searchIp',
@@ -2580,7 +2572,9 @@ describe(`${MODE} E2E 자동화 테스트`, () => {
           submitSelector: '.ant-pro-core-dropdown-footer > .ant-btn-primary > span',
         });
 
-        cy.get('div > .ant-btn-default').click();
+        // 앞 단계의 검색 드롭다운이 닫혀도 antd는 오버레이를 DOM에 남겨두므로
+        // 드롭다운의 '초기화'(.ant-btn-default)까지 함께 잡힌다. 보이는 것만 고른다.
+        cy.get('div > .ant-btn-default').filter(':visible').first().click();
         cy.wait(1000);
         cy.languagePack('정책 > 자산관리 > 프로그램 실행 제어 > 추가');
         const programName = `TestAuto_${Cypress._.random(1000, 9999)}`; // 삭제 시 행 탐색에 사용
@@ -3264,6 +3258,7 @@ describe(`${MODE} E2E 자동화 테스트`, () => {
       cy.languagePack('설정 > 시스템 정보 > 서버 관리 > IP 수정');
       closeVisibleModal();
 
+      cy.get('#limit_crontab_yn').check()
       cy.get('.path_setting___XrfsI > :nth-child(3) > .ant-btn').click();
       cy.wait(1000);
       cy.languagePack('설정 > 시스템 정보 > 서버 관리 > 서버 용량 체크 실행 팝업');
