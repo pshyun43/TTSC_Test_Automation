@@ -20,7 +20,8 @@
 //   cypress/results/page-filters-<LANG>.json       (필터 / 언어별로 파일 분리)
 // =====================================================================
 
-const MODE = 'TTS';   // 'TTS' | 'TTSC' | 'TTSC_STG'
+// 실행 모드 — --env mode=TTS|TTSC|TTSC_STG 로 지정 (기본 TTS)
+const MODE = String(Cypress.env('mode') || 'TTS').trim().toUpperCase();
 
 // 수집한 컬럼명이 기대값 배열의 ko 라벨로 그대로 들어가므로 기본은 한국어다.
 // (--env lang=... 은 본 스펙용이라 여기서는 참조하지 않는다)
@@ -31,6 +32,9 @@ const MODE_CONFIG = {
   TTSC: { loginCommand: 'loginTTSC', id: 'pshyun43@inca.co.kr', password: '!Incasys0' },
   TTSC_STG: { loginCommand: 'loginTTSC_STG', id: 'pshyun43@inca.co.kr', password: '!Incasys0' },
 };
+if (!MODE_CONFIG[MODE]) {
+  throw new Error(`알 수 없는 MODE: "${MODE}" — --env mode= 값은 'TTS' | 'TTSC' | 'TTSC_STG' 중 하나여야 합니다.`);
+}
 
 const isTTS = MODE === 'TTS';
 const ONLY = Cypress.env('dumpOnly') || null;   // 'status' | 'log' | null(전체)
@@ -157,16 +161,17 @@ const dumpSubTabFilters = (parentName, sub) => {
 // =====================================================================
 // 1) 현황 — 2depth 메뉴 + 각 메뉴의 하위 탭
 //    하위 탭 키(data-node-key)는 TTS_TTSC_Auto.cy.js 에서 그대로 가져왔다.
+//    TTSC 는 자산관리 메뉴가 없어 6개다. 메뉴 셀렉터가 순서(order) 기반이라
+//    order 를 고정값으로 두면 TTSC 에서 정책 화면이 '자산관리'로 수집되므로,
+//    모드별 목록을 만든 뒤 순서대로 번호를 매긴다.
 // =====================================================================
 const STATUS_TABS = [
-  { order: 0, name: '현황 > 에이전트', subs: [] },
+  { name: '현황 > 에이전트', subs: [] },
   {
-    order: 1,
     name: '현황 > 엔드포인트',
-    subs: [{ nodeKey: 'quarantine', name: '검역소' }],
+    subs: isTTS ? [{ nodeKey: 'quarantine', name: '검역소' }] : [], // TTSC 는 검역소 탭 없음
   },
   {
-    order: 2,
     name: '현황 > 매체제어',
     subs: [
       { nodeKey: 'mediaUseConnect', name: '매체 사용 신청' },
@@ -176,7 +181,6 @@ const STATUS_TABS = [
     ],
   },
   {
-    order: 3,
     name: '현황 > 보안USB',
     subs: [
       { nodeKey: 'deviceInfo', name: '장치관리' },
@@ -188,17 +192,16 @@ const STATUS_TABS = [
       { nodeKey: 'checkListInfo', name: '점검대장' },
     ],
   },
-  {
-    order: 4,
+  ...(isTTS ? [{
     name: '현황 > 자산관리',
     subs: [
       { tabText: /시스템 반출|System Export|システム持ち出し|系统导出/, name: '시스템 반출' },
       { tabText: /시스템 반입|System Import|システム持ち込み|系统导入/, name: '시스템 반입' },
     ],
-  },
-  { order: 5, name: '현황 > 정책', subs: [] },
-  { order: 6, name: '현황 > 명령전송', subs: [] },
-];
+  }] : []),
+  { name: '현황 > 정책', subs: [] },
+  { name: '현황 > 명령전송', subs: [] },
+].map((tab, order) => ({ ...tab, order }));
 
 const statusTabSelector = (order) =>
   `[style="opacity: 1; order: ${order};"] > .ant-menu-title-content > a`;
@@ -269,7 +272,7 @@ const LOG_TABS = [
       { nodeKey: 'mbrLog', name: 'MBR 보호' },
       { nodeKey: 'ransomLog', name: '랜섬 웨어' },
       { nodeKey: 'medicLog', name: '악성 코드' },
-      { nodeKey: 'quarantineLog', name: '검역소' },
+      ...(isTTS ? [{ nodeKey: 'quarantineLog', name: '검역소' }] : []), // TTSC 는 검역소 탭 없음
     ],
   },
   {

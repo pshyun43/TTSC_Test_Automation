@@ -140,6 +140,13 @@ export const PAGE_FILTERS = {
     JP: "ユーザー名ユーザーIDローカルIP OS期間ポリシー有無 エージェント エンドポイント デバイス制御 ファイアウォール 自己保護 セキュリティUSB 資産管理",
     CN: "用户名用户ID本地IP OS周期策略有无 代理 端点 媒体控制 防火墙 自身保护 安全USB 资产管理",
   },
+  // TTSC 는 자산관리 제품이 없어 마지막 '자산관리' 필터가 빠진다
+  "현황 > 정책 (TTSC)": {
+    KR: "사용자 명사용자 ID로컬 IP OS기간 정책 여부 에이전트 엔드포인트 매체제어 방화벽 자체보호 보안USB",
+    EN: "User nameUser IDLocal IP OSPeriod Policy Status Agent Endpoint Media Control Firewall Self Protection Security USB",
+    JP: "ユーザー名ユーザーIDローカルIP OS期間ポリシー有無 エージェント エンドポイント デバイス制御 ファイアウォール 自己保護 セキュリティUSB",
+    CN: "用户名用户ID本地IP OS周期策略有无 代理 端点 媒体控制 防火墙 自身保护 安全USB",
+  },
   "현황 > 명령전송": {
     KR: "선택해 주세요명령시작시간: {WEEK_RANGE}",
     EN: "Please selectCommandStart Time: {WEEK_RANGE}",

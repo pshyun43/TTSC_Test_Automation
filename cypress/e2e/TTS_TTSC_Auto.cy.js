@@ -1,23 +1,26 @@
 // ===== 실행 모드 (TTS / TTSC / TTSC_STG) =====
-// ▼▼▼ 여기 한 줄만 바꿔서 모드 전환 — npx --env 옵션 불필요 ▼▼▼
-const MODE = 'TTS';   // 'TTS' | 'TTSC'(운영) | 'TTSC_STG'(스테이징)
+// 실행 시 지정: npx cypress run --env mode=TTSC   (대소문자 무관, lang 과 함께: --env mode=TTSC,lang=EN)
+// --env mode 를 주지 않으면 아래 기본값으로 실행된다.
+// ▼▼▼ 기본 모드 ▼▼▼
+const DEFAULT_MODE = 'TTSC_STG';   // 'TTS' | 'TTSC'(운영) | 'TTSC_STG'(스테이징)
 // ▲▲▲
+const MODE = String(Cypress.env('mode') || DEFAULT_MODE).trim().toUpperCase();
 
 // 전체 테스트를 수행할 표시 언어 — 'KR' | 'EN' | 'JP' | 'CN'
 // 로그인 세션을 만들 때 이 언어로 전환하고 그 상태를 세션 스냅샷에 담으므로,
 // 2-3 이후가 아니라 "모든" 테스트가 이 언어로 실행된다.
 // null 로 두면 언어를 바꾸지 않고 계정 기본 언어를 사용한다.
 // 실행 시 재정의: npx cypress run --env lang=JP
-const LANG = Cypress.env('lang') || 'KR';
+const LANG = Cypress.env('lang') || 'JP';
 
 // 모드별 접속 커맨드/계정 설정 — TTSC와 TTSC_STG는 접속 대상만 다르고 기능은 동일
 const MODE_CONFIG = {
   TTS: { loginCommand: 'loginTTS', id: 'admin01', password: '!Incasys1' },
   TTSC: { loginCommand: 'loginTTSC', id: 'pshyun43@inca.co.kr', password: '!Incasys0' },
-  TTSC_STG: { loginCommand: 'loginTTSC_STG', id: 'pshyun43@inca.co.kr', password: '!Incasys0' },
+  TTSC_STG: { loginCommand: 'loginTTSC_STG', id: 'pshyun43@inca.co.kr', password: '!Incasys1' },
 };
 if (!MODE_CONFIG[MODE]) {
-  throw new Error(`알 수 없는 MODE: "${MODE}" — 'TTS' | 'TTSC' | 'TTSC_STG' 중 하나여야 합니다.`);
+  throw new Error(`알 수 없는 MODE: "${MODE}" — --env mode= 값은 'TTS' | 'TTSC' | 'TTSC_STG' 중 하나여야 합니다.`);
 }
 
 const isTTS = MODE === 'TTS';
@@ -773,17 +776,26 @@ describe(`${MODE} E2E 자동화 테스트`, () => {
         .rightclick();
     };
 
+    // 조직 트리 우클릭 메뉴의 서브메뉴 항목은 모든 서브메뉴를 통틀어 순번으로 센다.
+    // 첫 서브메뉴(악성코드)가 TTS 는 4개(기본 검사·정밀 검사·전체 치료·검역소 파일 동기화),
+    // TTSC 는 '검역소 파일 동기화'가 없어 3개라, 그 뒤 항목의 순번이 1씩 당겨진다.
+    const ORG_MENU_OFFSET = isTTS ? 0 : -1;
+    const ORG_MENU_ITEM = {
+      createOrg: 4 + ORG_MENU_OFFSET,   // 조직 > 조직 추가
+      createUser: 6 + ORG_MENU_OFFSET,  // 사용자 > 사용자 추가
+    };
+
     const openCreateOrgModal = () => {
       openOrgContextMenu();
       cy.get('.react-contexify__submenu .react-contexify__item')
-        .eq(4)
+        .eq(ORG_MENU_ITEM.createOrg)
         .click({ force: true });
     };
 
     const openCreateUserModal = () => {
       openOrgContextMenu();
       cy.get('.react-contexify__submenu .react-contexify__item')
-        .eq(6)
+        .eq(ORG_MENU_ITEM.createUser)
         .click({ force: true });
     };
 
@@ -920,15 +932,12 @@ describe(`${MODE} E2E 자동화 테스트`, () => {
     });
 
     it('7-8) 현황 페이지 2depth 메뉴를 순회한다', () => {
-      const tabs = [
-        { selector: '[style="opacity: 1; order: 0;"] > .ant-menu-title-content > a' },
-        { selector: '[style="opacity: 1; order: 1;"] > .ant-menu-title-content > a' },
-        { selector: '[style="opacity: 1; order: 2;"] > .ant-menu-title-content > a' },
-        { selector: '[style="opacity: 1; order: 3;"] > .ant-menu-title-content > a' },
-        { selector: '[style="opacity: 1; order: 4;"] > .ant-menu-title-content > a' },
-        { selector: '[style="opacity: 1; order: 5;"] > .ant-menu-title-content > a' },
-        { selector: '[style="opacity: 1; order: 6;"] > .ant-menu-title-content > a' }, 
-      ];
+      // TTS : 에이전트 · 엔드포인트 · 매체제어 · 보안USB · 자산관리 · 정책 · 명령전송 (7개)
+      // TTSC: 자산관리 메뉴가 없어 6개 (order 0~5)
+      const menuCount = isTTS ? 7 : 6;
+      const tabs = Array.from({ length: menuCount }, (_, order) => ({
+        selector: `[style="opacity: 1; order: ${order};"] > .ant-menu-title-content > a`,
+      }));
 
       tabs.forEach((tab) => {
         cy.get(tab.selector).click();
@@ -1281,7 +1290,7 @@ describe(`${MODE} E2E 자동화 테스트`, () => {
         closeSelector: '.ant-modal-close-x:visible, .ant-modal-confirm-btns > .ant-btn-default',
       });
 
-    it('9-8) 검역소 탭 진입 및 우측 컨택스트 매뉴 확인, 필터링 항목 검증', () => {
+    itTTS('9-8) 검역소 탭 진입 및 우측 컨택스트 매뉴 확인, 필터링 항목 검증', () => { // TTS 전용 (TTSC 는 검역소 탭 없음)
       cy.collapseOrgTree();
       cy.openSubTab('quarantine');
       cy.wait(2000);
@@ -1683,6 +1692,8 @@ describe(`${MODE} E2E 자동화 테스트`, () => {
 
   describe('13) 현황 - 정책', () => {
     const PAGE_DESC = '현황 > 정책';
+    // TTSC 에서 검증하지 않는 자산관리 항목 (4개 언어)
+    const POLICY_ASSET_RE = /자산관리|Asset\s*Management|資産管理|资产管理/;
 
     beforeEach(() => {
       cy.viewport(1440, 900);
@@ -1700,7 +1711,13 @@ describe(`${MODE} E2E 자동화 테스트`, () => {
 
     it('13-1) 현황 > 정책 페이지 진입 및 정책 배포 팝업 창 확인, 필터링 항목 검증', () => {
       cy.languagePack(PAGE_DESC);
-      cy.assertPageFilters('현황 > 정책');
+      // TTSC 는 자산관리 필터가 없는 별도 기대값을 쓴다 (pageFilters.js)
+      // TTSC 화면에 자산관리 필터가 4개 언어 모두 노출되어 실패했다.
+      // TTSC 는 자산관리 항목을 검증하지 않기로 해서, 실제 텍스트에서 걷어내고 비교한다.
+      cy.assertPageFilters(
+        isTTS ? '현황 > 정책' : '현황 > 정책 (TTSC)',
+        isTTS ? {} : { ignore: [POLICY_ASSET_RE] }
+      );
       runContextMenuAction(0, '현황 > 정책 > 정책 > 정책배포', true);
     });
 
@@ -1726,6 +1743,7 @@ describe(`${MODE} E2E 자동화 테스트`, () => {
 
     // 컬럼 표시 '초기화' 기본값 (현황 > 정책)
     // ColumnSettingDump.cy.js 로 실제 화면에서 수집한 값
+    // TTSC 는 자산관리 제품이 없어 마지막 '자산관리' 컬럼이 빠진다 (13-1 필터와 동일)
     const POLICY_DEFAULT_COLUMNS = [
       { ko: 'guid',        checked: false },
       { ko: '사용자 명',    checked: true  },
@@ -1738,11 +1756,15 @@ describe(`${MODE} E2E 자동화 테스트`, () => {
       { ko: '방화벽',       checked: true  },
       { ko: '자체보호',     checked: true  },
       { ko: '보안USB',      checked: true  },
-      { ko: '자산관리',     checked: true  },
+      ...(isTTS ? [{ ko: '자산관리', checked: true }] : []),
     ];
 
     it('13-5) 컬럼 표시 초기화 시 기본 컬럼 체크 상태로 복원된다', () => {
-      cy.assertColumnSettingReset(POLICY_DEFAULT_COLUMNS, { label: PAGE_DESC });
+      // TTSC 는 자산관리 컬럼을 검증하지 않는다 (13-1 과 같은 이유)
+      cy.assertColumnSettingReset(POLICY_DEFAULT_COLUMNS, {
+        label: PAGE_DESC,
+        ...(isTTS ? {} : { ignore: [POLICY_ASSET_RE] }),
+      });
     });
   });
 
@@ -1880,14 +1902,53 @@ describe(`${MODE} E2E 자동화 테스트`, () => {
     });
   };
 
-  // 정책 적용 → confirm → "작업 성공" 확인
+  // 화면의 정책 트리를 모두 펼친다 (접힌 노드만 하나씩 펼치고, 펼쳐진 노드는 건드리지 않음).
+  //
+  // expandTreeNodes 는 +/- 버튼을 "누르기"만 해서, 이미 펼쳐진 노드를 만나면 접어 버린다.
+  // 엔드포인트 정책 트리는 TTS 에서는 위협방지/스마트보호가 접힌 채로, TTSC 에서는
+  // 펼쳐진 채로 열리기 때문에 같은 순번을 눌러도 결과가 달랐다.
+  // 전부 펼친 뒤에는 시작 상태와 무관하게 노드 순서가 항상 같다.
+  const expandAllTreeNodes = (maxClicks = 30) => {
+    const openNext = (left) => {
+      cy.get('.ant-tree:visible').first().then(($tree) => {
+        const $closed = $tree.find('.ant-tree-switcher_close');
+        if (!$closed.length) return;
+        if (left <= 0) throw new Error(`정책 트리를 ${maxClicks}번 펼쳐도 접힌 노드가 남아 있습니다`);
+        // 매번 다시 찾아서 누르므로 트리가 다시 그려져도 떨어진 요소를 잡지 않는다
+        cy.wrap($closed.first()).click();
+        cy.wait(500);
+        openNext(left - 1);
+      });
+    };
+    openNext(maxClicks);
+  };
+
+  // 엔드포인트 정책 트리를 모두 펼쳤을 때의 노드 순번 (TTS / TTSC 공통)
+  //   1 Windows · 2 기본 정책 · 3 위협방지 · 4 검사설정
+  //   5 실시간 검사 · 6 기본 검사 · 7 정밀 검사 · 8 예약 검사 · 9 탐색기 검사
+  //   10 예외설정 · 11 스마트보호 · 12 랜섬웨어 방지 · 13 악성 행위기반 방지 · 14 MBR 보호
+  const ENDPOINT_TREE = {
+    realtime: 5, basic: 6, precise: 7, scheduled: 8, explorer: 9,
+    exception: 10, ransomware: 12, behavior: 13, mbr: 14,
+  };
+  const endpointNode = (key) =>
+    `:nth-child(${ENDPOINT_TREE[key]}) > .ant-tree-node-content-wrapper > .ant-tree-title`;
+
+  // 저장 확인 창이 완전히 닫힐 때까지의 최대 대기 시간
+  const SAVE_CONFIRM_CLOSE_TIMEOUT = 30000;
+
+  // 정책 적용 → confirm → "작업 성공" 확인 → 확인 창 닫힘 대기
   const savePolicyAndExpectSuccess = () => {
     cy.get('.policy_header___j_udE > .ant-btn').click();
-    cy.get('.ant-modal-confirm-btns > .ant-btn-primary').click();
+    // 직전 삭제 확인 창이 닫히는 중이면 확인 버튼이 2개 잡힐 수 있어, 보이는 것 중 마지막(새 창)을 누른다
+    cy.get('.ant-modal-confirm-btns > .ant-btn-primary').filter(':visible').last().click();
     cy.get('.ant-message-notice-content', { timeout: 10000 })
       .should('be.visible')
       .invoke('text')
       .should('match', SUCCESS_MSG_REGEX);
+    // TTSC 는 "작업 성공" 메시지가 뜬 뒤에도 저장 확인 창이 [저장] 로딩 상태로 한동안 남는다.
+    // 그 사이에 다음 동작(항목 삭제 등)을 하면 화면에 반영되지 않으므로 창이 닫힐 때까지 기다린다.
+    cy.get('.ant-modal-confirm-btns:visible', { timeout: SAVE_CONFIRM_CLOSE_TIMEOUT }).should('not.exist');
   };
 
   const closeVisibleModal = () => {
@@ -1908,6 +1969,32 @@ describe(`${MODE} E2E 자동화 테스트`, () => {
   const toDeleteBtnSelector = (addBtnSelector) =>
     addBtnSelector.replace(/\.ant-btn-default$/, '.ant-btn-primary');
 
+  // 제거 버튼을 누른 뒤 "선택한 항목을 삭제하시겠습니까?" 확인 창이 뜨면 [확인]을 누른다.
+  //
+  // 확인 창이 뜨는 페이지와 바로 지워지는 페이지가 섞여 있고, TTSC 는 확인 창이
+  // 0.5초보다 늦게 뜨기도 한다. 그래서 한 번만 보지 않고 "확인 창이 뜨거나 /
+  // 행이 사라질 때까지" 0.5초 간격으로 다시 본다. (name 은 문자열 또는 정규식)
+  const DELETE_CONFIRM_POLL_MS = 500;
+  const DELETE_CONFIRM_POLLS = 12; // 최대 약 6초
+  const rowMatches = (el, name) => {
+    const text = el.innerText || '';
+    return name instanceof RegExp ? name.test(text) : text.includes(name);
+  };
+  const confirmDeleteIfAsked = (name, left = DELETE_CONFIRM_POLLS) => {
+    cy.get('body').then(($body) => {
+      const $confirm = $body.find('.ant-modal-confirm-btns .ant-btn-primary:visible');
+      if ($confirm.length) {
+        // 가장 나중에 뜬 창이 방금 연 삭제 확인 창이다
+        cy.wrap($confirm.last()).click();
+        return;
+      }
+      const stillThere = $body.find('tr.ant-table-row').toArray().some((el) => rowMatches(el, name));
+      if (!stillThere || left <= 0) return; // 확인 창 없이 지워졌거나, 기다려도 안 뜸 → 아래 단언에서 판정
+      cy.wait(DELETE_CONFIRM_POLL_MS, { log: false });
+      confirmDeleteIfAsked(name, left - 1);
+    });
+  };
+
   const deleteItemAndSavePolicy = (name, { deleteBtnSelector = TOOLBAR_DELETE_BTN } = {}) => {
     // 이름이 포함된 행의 선택 체크박스 체크 (첫 번째 셀 = ant-table-selection-column)
     cy.contains('tr.ant-table-row', name, { timeout: 10000 })
@@ -1918,11 +2005,7 @@ describe(`${MODE} E2E 자동화 테스트`, () => {
     cy.get(deleteBtnSelector).filter(':visible').first().click({ force: true });
 
     // 삭제 확인 confirm이 뜨는 페이지면 확인 클릭
-    cy.wait(500);
-    cy.get('body').then(($body) => {
-      const $confirm = $body.find('.ant-modal-confirm-btns .ant-btn-primary:visible');
-      if ($confirm.length) cy.wrap($confirm.first()).click();
-    });
+    confirmDeleteIfAsked(name);
 
     // 행이 실제로 사라졌는지 확인 후 정책 적용
     cy.contains('tr.ant-table-row', name).should('not.exist');
@@ -2099,15 +2182,15 @@ describe(`${MODE} E2E 자동화 테스트`, () => {
     });
 
     it('17-1) 검사설정 > 기본 검사 페이지 확인', () => {
-      expandTreeNodes(3, 4, 11);
+      expandAllTreeNodes();
       cy.wait(1000);
-      clickTreeAndCheck(':nth-child(6) > .ant-tree-node-content-wrapper > .ant-tree-title', '정책 > 검사설정 > 기본 검사');
+      clickTreeAndCheck(endpointNode('basic'), '정책 > 검사설정 > 기본 검사');
     });
 
     it('17-2) 검사설정 > 정밀 검사 페이지 및 정밀 검사 항목 추가 후 저장 동작 확인', () => {
-      expandTreeNodes(3, 4);
+      expandAllTreeNodes();
       cy.wait(1000);
-      clickTreeAndCheck(':nth-child(7) > .ant-tree-node-content-wrapper > .ant-tree-title', '정책 > 검사설정 > 정밀 검사');
+      clickTreeAndCheck(endpointNode('precise'), '정책 > 검사설정 > 정밀 검사');
       addItemAndSavePolicy({
         addBtnSelector: `:nth-child(5) > .ant-card-body > .ant-pro-table > .ant-pro-card > .ant-pro-card-body > ${TOOLBAR_ADD_BTN}`,
         desc: '정책 > 엔드포인트 > 정밀 검사 > 추가 팝업',
@@ -2131,9 +2214,9 @@ describe(`${MODE} E2E 자동화 테스트`, () => {
     });
 
     it('17-3) 검사설정 > 예약 검사 페이지 및 예약 검사 추가 팝업 확인', () => {
-      expandTreeNodes(3, 4);
+      expandAllTreeNodes();
       cy.wait(1000);
-      clickTreeAndCheck(':nth-child(8) > .ant-tree-node-content-wrapper > .ant-tree-title', '정책 > 검사설정 > 예약 검사');
+      clickTreeAndCheck(endpointNode('scheduled'), '정책 > 검사설정 > 예약 검사');
       addItemAndSavePolicy({
         addBtnSelector: `#scheduled_scan > .ant-card > .ant-card-body > .ant-pro-table > .ant-pro-card > .ant-pro-card-body > ${TOOLBAR_ADD_BTN}`,
         desc: '정책 > 엔드포인트 > 예약 검사 > 추가 팝업',
@@ -2143,21 +2226,21 @@ describe(`${MODE} E2E 자동화 테스트`, () => {
     });
 
     it('17-4) 검사설정 > 탐색기 검사 페이지 확인', () => {
-      expandTreeNodes(3, 4);
+      expandAllTreeNodes();
       cy.wait(1000);
-      clickTreeAndCheck(':nth-child(9) > .ant-tree-node-content-wrapper > .ant-tree-title', '정책 > 검사설정 > 탐색기 검사');
+      clickTreeAndCheck(endpointNode('explorer'), '정책 > 검사설정 > 탐색기 검사');
     });
 
     it('17-5) 검사설정 > 실시간 검사 페이지 확인', () => {
-      expandTreeNodes(3, 4);
+      expandAllTreeNodes();
       cy.wait(1000);
-      clickTreeAndCheck(':nth-child(5) > .ant-tree-node-content-wrapper > .ant-tree-title', '정책 > 엔드포인트 > 실시간 검사', 1500);
+      clickTreeAndCheck(endpointNode('realtime'), '정책 > 엔드포인트 > 실시간 검사', 1500);
     });
 
     it('17-6) 예외설정 페이지 검사 예외 설정 항목 추가 후 저장 동작 확인', () => {
-      expandTreeNodes(3, 4);
+      expandAllTreeNodes();
       cy.wait(1000);
-      cy.get(':nth-child(10) > .ant-tree-node-content-wrapper > .ant-tree-title').click();
+      cy.get(endpointNode('exception')).click();
       cy.wait(1000);
       addItemAndSavePolicy({
         addBtnSelector: `:nth-child(2) > .ant-card > .ant-card-body > .ant-pro-table > .ant-pro-card > .ant-pro-card-body > ${TOOLBAR_ADD_BTN}`,
@@ -2168,9 +2251,9 @@ describe(`${MODE} E2E 자동화 테스트`, () => {
     });
 
     it('17-7) 스마트보호 > 랜섬웨어 방지 페이지 및 보호폴더/예외 프로세스 항목 추가 후 저장 동작 확인', () => {
-      expandTreeNodes(4);
+      expandAllTreeNodes();
       cy.wait(1000);
-      clickTreeAndCheck(':nth-child(5) > .ant-tree-node-content-wrapper > .ant-tree-title', '정책 > 스마트보호 > 랜섬웨어 방지');
+      clickTreeAndCheck(endpointNode('ransomware'), '정책 > 스마트보호 > 랜섬웨어 방지');
       addItemAndSavePolicy({
         addBtnSelector: `#ransomware_protection > :nth-child(3) > .ant-card-body > :nth-child(4) > .ant-pro-card > .ant-pro-card-body > ${TOOLBAR_ADD_BTN}`,
         desc: '정책 > 스마트보호 > 랜섬웨어 방지 > 보호폴더 추가 팝업',
@@ -2187,9 +2270,9 @@ describe(`${MODE} E2E 자동화 테스트`, () => {
     });
 
     it('17-8) 스마트보호 > 악성 행위기반 방지 페이지 및 예외 파일/프로세스 설정 항목 추가 후 저장 동작 확인', () => {
-      expandTreeNodes(4);
+      expandAllTreeNodes();
       cy.wait(1000);
-      clickTreeAndCheck(':nth-child(6) > .ant-tree-node-content-wrapper > .ant-tree-title', '정책 > 스마트보호 > 악성 행위기반 방지');
+      clickTreeAndCheck(endpointNode('behavior'), '정책 > 스마트보호 > 악성 행위기반 방지');
       addItemAndSavePolicy({
         addBtnSelector: `#apt_protection > :nth-child(3) > .ant-card-body > :nth-child(4) > .ant-pro-card > .ant-pro-card-body > ${TOOLBAR_ADD_BTN}`,
         desc: '정책 > 스마트보호 > 악성 행위기반 방지 > 예외 파일 설정 추가 팝업',
@@ -2205,9 +2288,9 @@ describe(`${MODE} E2E 자동화 테스트`, () => {
     });
 
     it('17-9) 스마트보호 > MBR 보호 페이지 및 예외 파일/프로세스 설정 항목 추가 후 저장 동작 확인', () => {
-      expandTreeNodes(4);
+      expandAllTreeNodes();
       cy.wait(1000);
-      clickTreeAndCheck(':nth-child(7) > .ant-tree-node-content-wrapper > .ant-tree-title', '정책 > 스마트보호 > MBR 보호');
+      clickTreeAndCheck(endpointNode('mbr'), '정책 > 스마트보호 > MBR 보호');
       const mbrDriveAddBtn = `#mbr_protection > :nth-child(2) > .ant-card-body > .ant-pro-table > .ant-pro-card > .ant-pro-card-body > ${TOOLBAR_ADD_BTN}`;
       addItemAndSavePolicy({
         addBtnSelector: mbrDriveAddBtn,
@@ -2811,7 +2894,7 @@ describe(`${MODE} E2E 자동화 테스트`, () => {
       openTabByLabel('endpoint');
       cy.assertPageFilters('로그 > 엔드포인트');
       cy.assertColumnSettingReset(LOG_ENDPOINT_DEFAULT_COLUMNS, { label: '로그 > 엔드포인트' });
-      clickNodeAndCheck('quarantineLog', '로그 > 엔드포인트 > 검역소');
+      if (isTTS) clickNodeAndCheck('quarantineLog', '로그 > 엔드포인트 > 검역소'); // TTSC 는 검역소 탭 없음
       clickNodeAndCheck('aptLog', '로그 > 엔드포인트 > 행위 기반');
       clickNodeAndCheck('mbrLog', '로그 > 엔드포인트 > MBR 보호');
       clickNodeAndCheck('ransomLog', '로그 > 엔드포인트 > 랜섬 웨어');
@@ -3071,34 +3154,37 @@ describe(`${MODE} E2E 자동화 테스트`, () => {
 
       // antd 체크박스: 라벨(.ant-checkbox-wrapper)의 ant-checkbox-wrapper-checked 로 상태 판별,
       // 안 돼 있을 때만 라벨 클릭 → 이미 체크된 건 절대 건드리지 않음
-      const ensureChecked = (idSelector) => {
-        cy.get(idSelector, { timeout: 10000 }).should('exist');
-        cy.wait(500);
-        cy.get(idSelector).closest('.ant-checkbox-wrapper').then(($wrap) => {
-          if (!$wrap.hasClass('ant-checkbox-wrapper-checked')) {
-            cy.wrap($wrap).click();
+      //
+      // 설정 화면은 서버 설정값을 비동기로 불러와 폼을 다시 채운다. 불러오기가 늦으면
+      // 테스트가 켠 체크박스가 서버값(꺼짐)으로 되돌아가 하위 입력칸이 비활성으로 남는다
+      // (재실행하면 통과하는 간헐 실패). 그래서 켠 뒤 잠시 기다려 다시 확인하고,
+      // 되돌아갔으면 다시 켠다.
+      const STABLE_WAIT_MS = 1500;
+      const ensureChecked = (idSelector, attemptsLeft = 4) => {
+        const wrap = () => cy.get(idSelector, { timeout: 10000 }).closest('.ant-checkbox-wrapper');
+        const isChecked = ($w) => $w.hasClass('ant-checkbox-wrapper-checked');
+
+        wrap().then(($w) => {
+          if (isChecked($w)) {
+            cy.log(`${idSelector} 이미 체크됨`);
           } else {
-            cy.log(`${idSelector} 이미 체크됨 → 스킵`);
+            cy.wrap($w).click();
           }
         });
-        cy.get(idSelector).closest('.ant-checkbox-wrapper')
-          .should('have.class', 'ant-checkbox-wrapper-checked');
+        cy.wait(STABLE_WAIT_MS);
+        wrap().then(($w) => {
+          if (isChecked($w)) return;
+          if (attemptsLeft <= 1) {
+            throw new Error(`${idSelector} 체크가 유지되지 않습니다 — 켜도 다시 꺼짐 (설정 화면 재로딩 의심)`);
+          }
+          cy.log(`${idSelector} 체크가 풀림 → 다시 켬 (남은 시도 ${attemptsLeft - 1}회)`);
+          ensureChecked(idSelector, attemptsLeft - 1);
+        });
       };
 
       // 마스터: 비밀번호 복잡도 설정 — 안 돼 있을 때만 켬 (저장은 맨 끝에서 한 번만)
-      cy.get('#pw_complexity_yn', { timeout: 10000 }).should('exist');
-      cy.wait(500);
-      cy.get('#pw_complexity_yn').closest('.ant-checkbox-wrapper').then(($wrap) => {
-        if (!$wrap.hasClass('ant-checkbox-wrapper-checked')) {
-          cy.wrap($wrap).click();  // 라벨 클릭으로 켬
-        } else {
-          cy.log('#pw_complexity_yn 이미 체크됨 → 스킵');
-        }
-      });
-
-      // 마스터가 켜져(=하위 필드 활성) 있어야 함
-      cy.get('#pw_complexity_yn').closest('.ant-checkbox-wrapper')
-        .should('have.class', 'ant-checkbox-wrapper-checked');
+      // 마스터가 켜져 있어야 하위 옵션/입력칸이 활성화된다
+      ensureChecked('#pw_complexity_yn');
 
       // 하위 옵션 (이미 ✓면 스킵)
       ['#pw_require_upper', '#pw_require_lower', '#pw_require_number', '#pw_require_special',
@@ -3127,7 +3213,8 @@ describe(`${MODE} E2E 자동화 테스트`, () => {
 
       [
         { value: '', msg: ['비밀번호를 입력해주세요.', 'Please enter your password', 'パスワードをご入力ください。', '请输入密码。'] },
-        { value: 'Ab1!abzd', msg: ['비밀번호는 최소 10자 입니다.', 'Password must be at least 10 characters long.', 'パスワードは最小10文字です。', '密码最少为10个字符。'] },
+        // JP/CN 언어팩 문구가 바뀌어 실패했다 (JP '最小10文字です'→'最小10文字以上です', CN '密码最少为10个字符'→'密码至少需要10个字符'). 그래서 바뀐 문구로 맞춘다
+        { value: 'Ab1!abzd', msg: ['비밀번호는 최소 10자 입니다.', 'Password must be at least 10 characters long.', 'パスワードは最小10文字以上です。', '密码至少需要10个字符。'] },
         { value: 'Qa@!sfrdg', msg: ['비밀번호에는 하나이상의 숫자가 포함되어야 합니다.', 'Password must contain at least one number.', 'パスワードには一つ以上の数字を含める必要があります。', '密码中必须包含至少一个数字。'] },
         { value: 'Abzdeqgha1', msg: ['비밀번호에는 특수문자 하나가 포함되어야 합니다.', 'Password must contain at least one special character.', 'パスワードには特殊文字を一つ含める必要があります。', '密码中必须包含一个特殊字符。'] },
         { value: 'abzdeqgkj1!', msg: ['비밀번호에는 하나이상의 영문 대문자가 포함되어야 합니다.', 'Password must contain at least one uppercase letter.', 'パスワードには一つ以上の英大文字を含める必要があります。', '密码中必须包含至少一个大写字母。'] },

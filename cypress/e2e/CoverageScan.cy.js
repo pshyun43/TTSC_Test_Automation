@@ -21,7 +21,8 @@
 //   cypress/results/coverage-inventory.json
 // =====================================================================
 
-const MODE = 'TTS';   // 'TTS' | 'TTSC' | 'TTSC_STG'
+// 실행 모드 — --env mode=TTS|TTSC|TTSC_STG 로 지정 (기본 TTS)
+const MODE = String(Cypress.env('mode') || 'TTS').trim().toUpperCase();
 
 // 화면 라벨을 사람이 읽기 위한 수집이므로 한국어로 고정한다.
 const LANG = 'KR';
@@ -31,6 +32,9 @@ const MODE_CONFIG = {
   TTSC: { loginCommand: 'loginTTSC', id: 'pshyun43@inca.co.kr', password: '!Incasys0' },
   TTSC_STG: { loginCommand: 'loginTTSC_STG', id: 'pshyun43@inca.co.kr', password: '!Incasys0' },
 };
+if (!MODE_CONFIG[MODE]) {
+  throw new Error(`알 수 없는 MODE: "${MODE}" — --env mode= 값은 'TTS' | 'TTSC' | 'TTSC_STG' 중 하나여야 합니다.`);
+}
 
 const ONLY = Cypress.env('scanOnly') || null;
 
