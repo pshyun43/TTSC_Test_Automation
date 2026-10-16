@@ -24,6 +24,8 @@ const fs = require('fs');
 const path = require('path');
 const XLSX = require('xlsx');
 const XLSXStyle = require('xlsx-style');
+// 순환 참조 주의: failure-triage.cjs 는 CLI 로 실행될 때만 이 모듈을 require 한다
+const { triage, summarizeTriage } = require('./failure-triage.cjs');
 
 const ROOT = path.resolve(__dirname, '..');
 const RESULTS_DIR = path.join(ROOT, 'cypress/results');
@@ -92,6 +94,15 @@ const loadCases = (casesPath) => {
 };
 
 // ── 실행 결과 정규화 ──────────────────────────────────────────────────
+// 오류 메시지에서 스택 트레이스("    at failWith (webpack:///…)", "    at tryCatcher (https://…/cypress_runner.js…)")
+// 줄을 걷어낸다. 보고서·Teams 에는 사람이 읽을 메시지만 보이고,
+// 코드 위치는 1차 분류가 원문(errorRaw)에서 뽑아 "위치" 로 따로 보여 준다.
+const stripStack = (msg) => String(msg || '')
+  .split('\n')
+  .filter((line) => !/^\s*at\s+\S/.test(line))
+  .join('\n')
+  .replace(/\s+$/, '');
+
 const normalize = (run, cases) => {
   const tests = [];
   (run.runs || []).forEach((r) => {
@@ -108,7 +119,8 @@ const normalize = (run, cases) => {
       tests.push({
         spec: r.spec && r.spec.relative, section, id, name,
         state: t.state, duration: t.duration || 0,
-        error: t.displayError || '',
+        error: stripStack(t.displayError),
+        errorRaw: t.displayError || '',
         attempts: (t.attempts || []).length,
         screenshots,
         ...(cases[id] || {}),
@@ -194,13 +206,27 @@ const buildHtml = ({ meta, sum, sections, tests, errors, langIssues }) => {
     </tr>`;
   }).join('');
 
-  const failBlocks = failedTests.length ? failedTests.map((t, i) => `
+  // 실패 1차 분류 요약 (실제 이슈 → 확인 필요 → 오탐 → 환경 순)
+  const triageSummary = summarizeTriage(tests);
+  const triageBar = triageSummary.length ? `
+    <div class="triage-bar">${triageSummary.map((s) => `<span class="triage ${s.tone}">${esc(s.short)} <b>${s.count}</b></span>`).join('')}
+      <span class="hint">규칙 기반 1차 분류입니다. 자세한 판정과 수정은 Claude Code 에서 <code>/analyze-failures</code></span></div>` : '';
+
+  const failBlocks = failedTests.length ? failedTests.map((t, i) => {
+    const tr = t.triage;
+    return `
     <article class="fail">
       <header><span class="idx">${i + 1}</span><span class="tag">${esc(t.id || '-')}</span><strong>${esc(t.name)}</strong>
+        ${tr ? `<span class="triage ${tr.tone}" title="확신 ${esc(tr.confidence)}">${esc(tr.label)}</span>` : ''}
         <span class="crumb">${esc(t.section)}${t.screen ? ' › ' + esc(t.screen) : ''}</span></header>
+      ${tr ? `<div class="why"><div><b>근거</b> ${esc(tr.reason)}</div><div><b>다음 조치</b> ${esc(tr.nextStep)}</div>
+        ${tr.location ? `<div><b>위치</b> <span class="mono">${esc(tr.location)}</span></div>` : ''}
+        ${tr.relatedErrors.length ? `<div><b>같이 감지된 오류</b> ${tr.relatedErrors.map((e) => `<span class="pill type">${esc(e.type)}</span> ${esc(e.message.slice(0, 140))}`).join('<br>')}</div>` : ''}
+      </div>` : ''}
       <pre>${esc(t.error)}</pre>
       ${t.screenshots.length ? `<div class="shots">${t.screenshots.map(imgTag).join('')}</div>` : ''}
-    </article>`).join('') : '<div class="empty ok-bg">✔ 실패한 테스트가 없습니다.</div>';
+    </article>`;
+  }).join('') : '<div class="empty ok-bg">✔ 실패한 테스트가 없습니다.</div>';
 
   const testRows = tests.map((t) => `
     <tr class="st-${t.state}" data-state="${t.state}" data-text="${esc((t.id + ' ' + t.name + ' ' + (t.screen || '') + ' ' + (t.category || '')).toLowerCase())}">
@@ -266,6 +292,10 @@ const buildHtml = ({ meta, sum, sections, tests, errors, langIssues }) => {
   .idx{background:var(--ng);color:#fff;border-radius:50%;width:22px;height:22px;display:inline-flex;align-items:center;justify-content:center;font-size:12px;font-weight:700}
   .tag{background:var(--navy);color:#fff;border-radius:4px;padding:1px 7px;font-size:12px;font-family:Consolas,monospace}
   .crumb{color:var(--sub);font-size:12px;margin-left:auto}
+  .triage{display:inline-flex;align-items:center;gap:4px;padding:2px 10px;border-radius:999px;font-size:12px;font-weight:700;white-space:nowrap}
+  .triage.ng{background:#fde8e8;color:#b91c1c} .triage.warn{background:#fff4d6;color:#9a6700} .triage.info{background:#e3edf8;color:#1F4E78} .triage.dim{background:#eef1f5;color:#6b7280}
+  .triage-bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:0 0 12px} .triage-bar .hint{font-size:12px;color:var(--sub);margin-left:auto} .triage-bar code{background:#eef1f5;padding:1px 6px;border-radius:4px}
+  .why{background:#f8fafc;border:1px solid var(--line);border-radius:8px;padding:10px 12px;margin:6px 0 8px;font-size:13px;display:grid;gap:4px} .why b{color:var(--navy);margin-right:6px}
   pre{background:#1e1f26;color:#f8d7da;padding:12px 14px;border-radius:8px;white-space:pre-wrap;font-size:12px;line-height:1.55;margin:6px 0;font-family:Consolas,"Cascadia Mono",monospace}
   .shots img{max-width:100%;border:1px solid var(--line);border-radius:8px;margin-top:10px}
   .empty{padding:18px;border-radius:12px;background:var(--card);box-shadow:0 2px 10px rgba(16,24,40,.06);font-weight:600}
@@ -310,6 +340,7 @@ const buildHtml = ({ meta, sum, sections, tests, errors, langIssues }) => {
   <tbody>${sectionRows}</tbody></table>
 
   <h2>실패 상세 <span class="count">${failedTests.length}건</span></h2>
+  ${triageBar}
   ${failBlocks}
 
   <h2>감지된 오류 (HTTP / JS / 콘솔 / 화면) <span class="count">${errCount}건</span></h2>
@@ -394,9 +425,11 @@ const buildXlsx = ({ meta, sum, sections, tests, errors, langIssues }, outPath) 
   const testRows = tests.map((t, i) => ({
     'No.': i + 1, '스펙 ID': t.id, '케이스 No.': t.no || '', 분류: t.category || '', '화면/메뉴': t.screen || '',
     섹션: t.section, 테스트: t.name, 결과: STATE_KO[t.state] || t.state,
-    '소요(초)': Math.round(t.duration / 100) / 10, 시도: t.attempts, 오류: t.error, 스크린샷: t.screenshots.join('\n'),
+    '소요(초)': Math.round(t.duration / 100) / 10, 시도: t.attempts,
+    '실패 분류(1차)': t.triage ? t.triage.label : '', 근거: t.triage ? t.triage.reason : '', '다음 조치': t.triage ? t.triage.nextStep : '',
+    오류: t.error, 스크린샷: t.screenshots.join('\n'),
   }));
-  XLSX.utils.book_append_sheet(wb, styledSheet(testRows, [6, 9, 9, 12, 30, 22, 60, 8, 9, 6, 70, 50], { stateCol: 7 }), '테스트 결과');
+  XLSX.utils.book_append_sheet(wb, styledSheet(testRows, [6, 9, 9, 12, 30, 22, 60, 8, 9, 6, 28, 50, 60, 70, 50], { stateCol: 7 }), '테스트 결과');
 
   const errRows = ['http', 'uncaught', 'console', 'ui'].flatMap((type) => (errors[type] || []).map((e) => ({
     유형: type, 테스트: e.test, 메시지: e.message, 상세: e.detail ? JSON.stringify(e.detail) : '',
@@ -422,6 +455,9 @@ const collect = ({ casesPath = DEFAULT_CASES } = {}) => {
   const sections = bySection(tests);
   const errors = readJson(ERROR_REPORT, { totalCount: 0 });
   const langIssues = readJson(LANG_REPORT, { issues: [] });
+
+  // 실패 건에 규칙 기반 1차 분류를 붙인다 (scripts/failure-triage.cjs)
+  tests.forEach((t) => { if (t.state === 'failed') t.triage = triage(t, errors); });
 
   // 루트 describe 제목이 "<MODE> E2E 자동화 테스트" 라 여기서 모드를 읽는다
   const rootTitle = (((run.runs || [])[0] || {}).tests || [])[0];
