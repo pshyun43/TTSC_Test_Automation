@@ -560,8 +560,12 @@ const findForeignText = (lang, text) => {
 // 날짜 토큰은 실행 시점 기준으로 치환한다.
 //   {TODAY_TIME_RANGE} → 당일 00:00 ~ 당일 23:59  (로그 화면)
 //   {WEEK_RANGE}       → 7일 전 ~ 오늘            (현황 화면)
+//
+// options.ignore: [RegExp] — 실제 텍스트에서 지우고 비교할 항목.
+//   TTSC 현황 > 정책 에 자산관리 필터가 4개 언어 모두 노출되어 실패했다.
+//   TTSC 는 자산관리 항목을 검증하지 않기로 해서, 있든 없든 걷어내고 비교한다.
 Cypress.Commands.add('assertPageFilters', (label, options = {}) => {
-  const { selector = '.ant-pro-form-light-filter-container', timeout = 20000 } = options;
+  const { selector = '.ant-pro-form-light-filter-container', timeout = 20000, ignore = [] } = options;
 
   const expectedByLang = PAGE_FILTERS[label];
   if (!expectedByLang) {
@@ -614,7 +618,9 @@ Cypress.Commands.add('assertPageFilters', (label, options = {}) => {
   //  - antd Tabs 는 비활성 탭 패널을 DOM 에 남기므로 :visible 로 걸러야
   //    숨어 있는 이전 탭의 필터가 섞이지 않는다.
   cy.get(selector, { timeout }).filter(':visible').first().should(($el) => {
-    const actual = String($el.text()).replace(/\s+/g, ' ').trim();
+    const actual = ignore
+      .reduce((t, re) => t.replace(new RegExp(re.source, 'g'), ' '), String($el.text()))
+      .replace(/\s+/g, ' ').trim();
     const langs = Object.keys(expectedByLang);
     const matched = langs.find((l) => toRegex(expectedByLang[l]).test(actual));
 
@@ -779,17 +785,44 @@ Cypress.Commands.add('validateInputField', ({
 
   if (expectedMessage) {
     const messages = Array.isArray(expectedMessage) ? expectedMessage : [expectedMessage];
+    // 스펙은 기대 메시지를 KR / EN / JP / CN 순서로 넘긴다
+    const LANG_TAGS = ['KR', 'EN', 'JP', 'CN'];
+    const expectedLines = messages.map((m, i) =>
+      `      ${messages.length === 4 ? `${LANG_TAGS[i]} ` : '- '}"${m}"`);
 
     // .should() : 메시지가 렌더될 때까지 자동 재시도
+    // (실패 시 chai 의 "expected false to equal true" 대신 정리된 메시지로 Error 를 던진다.
+    //  콜백 안에서 던져도 재시도 동작은 같다)
     cy.get(inputSelector).filter(':visible').first()
       .closest('.ant-form-item')
       .should(($item) => {
         const text = $item.text();
         const found = messages.some((msg) => text.includes(msg));
-        expect(
-          found,
-          `value="${value}" / expectedMessages=[${messages.join(' | ')}]`
-        ).to.equal(shouldExist);
+        if (found === shouldExist) return;
+
+        const fieldLabel = ($item.find('.ant-form-item-label').first().text() || '').trim() || inputSelector;
+        const shown = $item.find('.ant-form-item-explain-error, .ant-form-item-explain')
+          .toArray()
+          .map((el) => (el.innerText || '').trim())
+          .filter(Boolean);
+        const shownText = shown.length ? [...new Set(shown)].map((s) => `"${s}"`).join(', ') : '(없음)';
+        const inputText = value === '' ? '(빈값)' : `"${value}"`;
+
+        if (shouldExist) {
+          failWith(`[입력값 검증 실패] ${fieldLabel} — 기대한 오류 메시지가 표시되지 않습니다`, [
+            `  ▶ 입력값 : ${inputText}`,
+            '  ▶ 기대 메시지 (언어별, 하나만 맞으면 통과) :',
+            ...expectedLines,
+            `  ▶ 실제 표시 : ${shownText}`,
+            shown.length
+              ? '  ▶ 원인(추정) : 다른 메시지가 표시됨 — 문구 변경이거나 다른 검증 규칙이 먼저 걸림'
+              : '  ▶ 원인(추정) : 오류 메시지가 아예 없음 — 검증 미동작이거나 저장/중복확인 버튼이 눌리지 않음',
+          ]);
+        }
+        failWith(`[입력값 검증 실패] ${fieldLabel} — 표시되면 안 되는 오류 메시지가 있습니다`, [
+          `  ▶ 입력값 : ${inputText}`,
+          `  ▶ 실제 표시 : ${shownText}`,
+        ]);
       });
   }
 });
@@ -1012,6 +1045,8 @@ const closeColumnSetting = () => {
 // 컬럼 표시 '초기화' 동작 검증
 //   설정 버튼 → 드롭다운 열기 → 첫 노드 체크 반전 → 초기화 → 전체 컬럼 상태 비교
 //   expectedStates: [{ ko: '컬럼명', checked: true|false }, ...]  (ko 는 실패 메시지용)
+//   options.ignore: [RegExp] — 제목이 일치하는 컬럼은 수집 결과에서 빼고 비교한다
+//     (TTSC 현황 > 정책 의 자산관리 컬럼처럼 검증하지 않기로 한 항목)
 // ---------------------------------------------------------------------
 Cypress.Commands.add('assertColumnSettingReset', (expectedStates, options = {}) => {
   const opts = { ...COLUMN_SETTING_DEFAULTS, ...options };
@@ -1041,6 +1076,12 @@ Cypress.Commands.add('assertColumnSettingReset', (expectedStates, options = {}) 
   collectColumnStates(collected, opts);
 
   cy.then(() => {
+    const ignore = options.ignore || [];
+    const skipped = collected.filter((c) => ignore.some((re) => re.test(c.title)));
+    if (skipped.length) {
+      cy.log(`[${label}] 검증 제외 컬럼: ${skipped.map((c) => c.title).join(' / ')}`);
+      collected.splice(0, collected.length, ...collected.filter((c) => !skipped.includes(c)));
+    }
     cy.log(`[${label}] 수집된 컬럼 ${collected.length}개: `
       + collected.map((c, i) => `${i + 1}.${c.title}[${c.checked ? 'V' : '-'}]`).join(' '));
     expect(
