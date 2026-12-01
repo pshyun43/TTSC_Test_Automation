@@ -2,14 +2,19 @@
   "scripts": {
     "test": "cypress run",
     "test:open": "cypress open",
-    "test:e2e": "cypress run --spec cypress/e2e/TTS_TTSC_Auto.cy.js",
+    "test:e2e": "node scripts/run-e2e.cjs",
     "test:report": "node scripts/test-report.cjs",
     "test:notify": "node scripts/teams-notify.cjs",
     "test:triage": "node scripts/failure-triage.cjs",
+    "console": "node scripts/console-server.cjs --open",
     "zap:start": "docker run -d --name ttsc-zap -p 8090:8090 zaproxy/zap-stable zap.sh -daemon -host 0.0.0.0 -port 8090 -config api.key=${ZAP_API_KEY:-ttsc-zap-key} -config api.addrs.addr.name=.* -config api.addrs.addr.regex=true",
     "zap:stop": "docker rm -f ttsc-zap",
     "test:security": "HTTP_PROXY=http://localhost:8090 HTTPS_PROXY=http://localhost:8090 NODE_TLS_REJECT_UNAUTHORIZED=0 cypress run && ZAP_API=http://localhost:8090 node scripts/zap-report.js",
-    "zap:report": "node scripts/zap-report.js"
+    "zap:report": "node scripts/zap-report.js",
+    "zap:scan": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/zap-scan.ps1",
+    "zap:scan:active": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/zap-scan.ps1 -Active",
+    "zap:status": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/zap-scan.ps1 -Status",
+    "zap:stop-scan": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/zap-scan.ps1 -Stop"
   },
   "devDependencies": {
     "cypress": "^15.18.1",

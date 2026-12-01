@@ -39,6 +39,13 @@ const ALLOWED_HTTP_RESPONSES = [
     urlIncludes: '/tachyon/api/users/gettoken',
   },
   {
+    // TTSC 는 같은 계정이 다른 곳에 로그인돼 있으면 400 과 함께 "기존 세션을 종료하고
+    // 로그인하시겠습니까?" 확인 창을 띄운다. login() 이 [확인]을 눌러 이어 가므로 오류가 아니다.
+    reason: '중복 로그인 확인 창 (gettoken 400)',
+    status: 400,
+    urlIncludes: '/tachyon/api/users/gettoken',
+  },
+  {
     reason: 'FCM/C2DM 등록 과다 요청 (자동화 봇 특성상 간헐 발생)',
     status: 429,
     urlIncludes: 'android.clients.google.com/c2dm/register3',

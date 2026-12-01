@@ -21,17 +21,25 @@ import './errorDetection';
 import './languagePack';
 
 // 페이지별 필터 영역 기대 텍스트 (ColumnSettingDump.cy.js 로 생성한 데이터)
-import { PAGE_FILTERS } from './pageFilters';
+import { PAGE_FILTERS as PAGE_FILTERS_DEFAULT, PAGE_FILTERS_CC, PAGE_FILTERS_TTSC } from './pageFilters';
 
 // =====================================================================
 // 로그인 / 페이지 이동
 // =====================================================================
 
 // 환경별 base URL — 새 환경 추가 시 여기에 항목만 추가
+//
+// ⚠ 반드시 "https://호스트" 까지만 적는다. 뒤에 /user/login 같은 경로를 붙이면
+//   - 로그인은 `${baseUrl}/user/login` 으로 가서 되는 듯 보이지만
+//   - 세션 검증(validateSession)이 baseUrl = 로그인 페이지를 방문해 로그인 폼이 보이므로
+//     "세션 무효"로 판정 → 매번 재로그인 → beforeEach 에서 실패해 섹션 전체가 스킵되고
+//   - chooseVisit 도 `/user/login/organization/...` 처럼 깨진 경로로 이동한다.
+//   (실수로 붙여도 아래 login() 에서 걷어내지만, 여기에는 호스트만 적는다)
 const ENVIRONMENTS = {
   TTS: 'https://10.10.138.230',
+  TTS_CC: 'https://192.168.4.140', // CC인증 형상 (엔드포인트 메뉴만 제공)
   TTSC: 'https://ttsc.incacube.com',
-  TTSC_STG: 'https://qa-cloudmaster.tachyonlab.com',
+  TTSC_STG: 'https://stg-ttsc.incacube.com',
 };
 
 // 관리자 계정 (--env adminId=...,adminPassword=... 로 재정의 가능)
@@ -41,6 +49,9 @@ const ADMIN = {
 };
 
 const LOGIN_PATH = '/user/login';
+
+// CC인증 형상: 테스트 시작 시 세션이 이 시간(초) 이하로 남았으면 미리 재로그인한다 (가장 긴 테스트가 1분 안팎)
+const CC_SESSION_MIN_REMAIN_SEC = 100;
 
 // 화면 우상단 언어 선택기 — 표시 언어(KR/EN/JP/CN) 전환에 사용
 const LANG_SELECT = '.ant-row > .ant-select > .ant-select-selector > .ant-select-selection-item';
@@ -113,6 +124,28 @@ const typeOrClear = (selector, value) => {
   }
 };
 
+// 중복 로그인 확인 창 — "이미 로그인 되어 있습니다 … 기존 사용자의 세션을 종료하고 로그인 하시겠습니까?"
+const DUPLICATE_LOGIN_TEXT = /이미 로그인|already logged|既にログイン|已登录|已经登录/;
+const DUPLICATE_LOGIN_POLL_MS = 500;
+const DUPLICATE_LOGIN_POLLS = 10; // 기본 약 5초 (로그인에서는 로그인 제한 시간만큼 기다린다)
+
+const confirmDuplicateLoginIfAsked = (left = DUPLICATE_LOGIN_POLLS) => {
+  cy.get('body', { log: false }).then(($body) => {
+    const $modal = $body.find('.ant-modal-confirm:visible, .ant-modal:visible')
+      .filter((i, el) => DUPLICATE_LOGIN_TEXT.test(el.innerText || ''));
+    if ($modal.length) {
+      cy.log('⚠ 중복 로그인 확인 창 → 기존 세션 종료하고 로그인');
+      cy.wrap($modal.first()).find('.ant-btn-primary').filter(':visible').first().click();
+      return;
+    }
+    // 이미 로그인 페이지를 벗어났으면 창이 뜰 일이 없다
+    const onLoginPage = ($body[0].ownerDocument.location.pathname || '').includes(LOGIN_PATH);
+    if (!onLoginPage || left <= 0) return;
+    cy.wait(DUPLICATE_LOGIN_POLL_MS, { log: false });
+    confirmDuplicateLoginIfAsked(left - 1);
+  });
+};
+
 // 공통 로그인 절차 — 환경 키로 접속 대상만 바꿔서 재사용
 //
 // options:
@@ -135,7 +168,12 @@ const login = (envKey, username, password, options = {}) => {
     lang = null,
   } = options;
 
-  baseUrl = ENVIRONMENTS[envKey];
+  if (!ENVIRONMENTS[envKey]) {
+    throw new Error(`알 수 없는 환경 키: "${envKey}" — commands.js 의 ENVIRONMENTS 에 없습니다.`);
+  }
+  // 호스트만 남긴다 — 끝의 '/' 나 실수로 붙인 로그인 경로(/user/login)를 걷어낸다
+  // --env targetUrl=https://호스트 (또는 환경변수 CYPRESS_targetUrl) 로 대상 주소를 바꿀 수 있다
+  baseUrl = String(Cypress.env('targetUrl') || ENVIRONMENTS[envKey]).trim().replace(/\/+$/, '').replace(new RegExp(`${LOGIN_PATH}$`), '');
   cy.viewport(1440, 900);
 
   const performLogin = () => {
@@ -150,6 +188,15 @@ const login = (envKey, username, password, options = {}) => {
     cy.get('.ant-btn').click(); // 로그인 버튼 클릭
 
     if (expectSuccess) {
+      // 같은 계정이 다른 곳(브라우저/이전 실행)에 로그인돼 있으면 서버가 gettoken 을 400/401 로
+      // 거절하고 "[IP] 주소에서 이미 로그인 되어 있습니다. 기존 사용자의 세션을 종료하고
+      // 로그인 하시겠습니까?" 확인 창을 띄운다. [확인]을 눌러야 로그인이 이어진다.
+      // 창이 늦게 뜰 수 있어 잠시 폴링하고, 페이지가 이미 넘어갔으면(정상 로그인) 그냥 지나간다.
+      // 로그인 페이지를 벗어나면 바로 끝나므로 정상 로그인에서는 기다리지 않는다. 응답이 느린 환경
+      // (ZAP 프록시 경유 등)에서는 확인 창이 5초 넘어 뜨기도 해서, 로그인 제한 시간만큼 지켜본다.
+      // (2026-11-30 TTS_CC ZAP 점검: 창이 늦게 떠 [확인]을 못 눌러 18-2 · 20-3 · 27-13 이 로그인 단계에서 실패)
+      confirmDuplicateLoginIfAsked(Math.ceil(timeout / DUPLICATE_LOGIN_POLL_MS));
+
       // 로그인 처리(토큰 발급 + 리다이렉트)가 끝난 뒤에야 다음 명령 진행
       cy.location('pathname', { timeout }).should('not.include', LOGIN_PATH);
       // 토큰/쿠키 저장이 완전히 끝난 뒤 세션 스냅샷이 찍히도록 정착 대기
@@ -177,6 +224,17 @@ const login = (envKey, username, password, options = {}) => {
       cy.get('#user_id, .ant-pro-global-header-logo', { timeout: 15000 }).should('exist');
       // 로그인 폼이 보이면 세션 무효 → validate 실패 → 재로그인
       cy.get('#user_id', { timeout: 1000 }).should('not.exist');
+      // CC인증 형상은 로그인 세션 유지 시간이 5분이고(설정 > 계정 관리), 테스트 도중 만료되면 그 테스트가 실패한다.
+      // 헤더의 남은 시간(mm:ss)이 얼마 안 남았으면 세션을 무효로 보고 테스트 시작 전에 다시 로그인한다.
+      if (envKey === 'TTS_CC') {
+        // 화면이 뜬 직후에는 남은 시간이 00:00 으로 보이다가 서버 응답 뒤에 실제 값으로 바뀐다.
+        // .should(콜백) 재시도로 값이 채워지기를 기다리고, 끝까지 기준 이하면 세션 무효로 판정한다.
+        cy.get('.ant-pro-global-header', { timeout: 10000 }).should(($h) => {
+          const m = /^\s*(\d{2}):(\d{2})/.exec($h.text().replace(/\s+/g, ' '));
+          expect(m, '헤더의 세션 남은 시간(mm:ss) 표시').to.not.equal(null);
+          expect(Number(m[1]) * 60 + Number(m[2]), 'CC 세션 남은 시간(초)').to.be.greaterThan(CC_SESSION_MIN_REMAIN_SEC);
+        });
+      }
     };
 
     // 최초 1회만 실제 로그인, 이후에는 저장된 세션(쿠키/스토리지) 복원
@@ -190,8 +248,9 @@ const login = (envKey, username, password, options = {}) => {
   performLogin();
 };
 
-// 로그인 동작 재사용 (TTS / TTSC / TTSC_STG)
+// 로그인 동작 재사용 (TTS / TTS_CC / TTSC / TTSC_STG)
 Cypress.Commands.add('loginTTS', (username, password, options) => login('TTS', username, password, options));
+Cypress.Commands.add('loginTTS_CC', (username, password, options) => login('TTS_CC', username, password, options));
 Cypress.Commands.add('loginTTSC', (username, password, options) => login('TTSC', username, password, options));
 Cypress.Commands.add('loginTTSC_STG', (username, password, options) =>
   login('TTSC_STG', username, password, { waitBeforeSubmitMs: 1000, ...options }));
@@ -302,6 +361,107 @@ Cypress.Commands.add('closeModalAndWait', (options = {}) => {
 // 주의: 대시보드 ⧁ 아이콘처럼 "데이터 로드 후에야 렌더되는" 요소를 한 번만
 // 검사하면, 로딩 중에 판정해 실제로 있는 요소를 없다고 스킵하게 된다.
 // → 로딩 스피너가 끝날 때까지 기다린 뒤, appearTimeout 동안 재시도하며 판정한다.
+// 대시보드 카드의 ⧁링크 옆 숫자를 읽는다 (예: "미해결 이슈 2 ⧁" → 2). 숫자 요소가 없으면 null.
+// 링크(img → a)에서 위로 3단계까지 올라가며 숫자 전용 요소(.num___xxx, .pi_uninst_num 등)를 찾는다.
+const CARD_NUM_SELECTOR = '[class*="num___"], [class*="_num"]';
+const readCardCount = (el) => {
+  let node = el;
+  for (let i = 0; node && i < 3; i += 1) {
+    node = node.parentElement;
+    const num = node && node.querySelector(CARD_NUM_SELECTOR);
+    if (num) {
+      const digits = String(num.textContent || '').replace(/[^0-9]/g, '');
+      return digits ? Number(digits) : null;
+    }
+  }
+  return null;
+};
+// 같은 카드 아래의 "Desktop N / Server M" 표시를 읽는다. 없으면 null.
+const readCardSplit = (el) => {
+  const body = el && el.closest('.ant-card-body');
+  const bottom = body && body.querySelector('[class*="card_bottom"]');
+  const m = bottom && /Desktop[^0-9]*([0-9]+)[^0-9]+Server[^0-9]*([0-9]+)/.exec(String(bottom.textContent || ''));
+  return m ? { desktop: Number(m[1]), server: Number(m[2]) } : null;
+};
+
+// 대시보드 숫자 ↔ 이동한 목록의 건수 정합성 검증.
+//   expected : cy.clickIfExists 의 onFound(count) 로 받은 대시보드 숫자 (null 이면 건너뜀)
+//   목록 건수 : 표 위의 "총 N" 표시(.total_len_bar___xxx). 없으면 화면에 보이는 행 수로 센다.
+// 필터가 적용돼 목록이 다시 그려질 때까지 재시도한다.
+Cypress.Commands.add('assertListCount', (expected, label = '목록', options = {}) => {
+  const { timeout = 20000, split = null, maxRows = 30 } = options;
+  if (expected === null || expected === undefined) {
+    cy.log(`[${label}] 대시보드 숫자를 읽지 못해 건수 비교를 건너뜁니다.`);
+    return;
+  }
+  cy.get('.ant-spin-spinning', { timeout }).should('not.exist');
+  cy.get('body', { timeout }).should(($body) => {
+    const bar = $body.find('[class*="total_len_bar"]').filter(':visible').first();
+    const digits = bar.length ? String(bar.text()).replace(/[^0-9]/g, '') : '';
+    const actual = digits ? Number(digits) : $body.find('.ant-table-tbody tr.ant-table-row').filter(':visible').length;
+    const source = digits ? `목록의 "${String(bar.text()).trim()}" 표시` : '목록에 보이는 행 수';
+    if (actual !== expected) {
+      failWith(`[건수 불일치] ${label} — 대시보드 숫자와 이동한 목록의 건수가 다릅니다`, [
+        `  ▶ 대시보드 숫자 : ${expected}`,
+        `  ▶ 목록 건수 : ${actual} (${source})`,
+        '  ▶ 확인 : 대시보드 집계와 목록 필터 조건이 같은 기준인지, 목록에 필터가 제대로 걸렸는지',
+      ]);
+    }
+  });
+  cy.log(`[${label}] 대시보드 ${expected}건 = 목록 ${expected}건`);
+
+  // ── Desktop / Server 구분 비교 ────────────────────────────────────────────
+  // 목록에는 Desktop/Server 컬럼이 없다. OS 컬럼(아이콘)에 마우스를 올리면 뜨는 OS 이름에
+  // "Server" 가 들어 있으면 Server, 아니면 Desktop 으로 센다 (예: "WINDOW Server 2022 (x64)").
+  if (!split) return;
+  if (split.desktop + split.server !== expected) {
+    failWith(`[건수 불일치] ${label} — 대시보드의 Desktop + Server 합이 표시된 숫자와 다릅니다`, [
+      `  ▶ 대시보드 숫자 : ${expected}`,
+      `  ▶ Desktop ${split.desktop} + Server ${split.server} = ${split.desktop + split.server}`,
+    ]);
+  }
+  if (expected === 0) return;
+  // "총 N" 이 먼저 바뀌고 행은 조금 늦게 그려진다 → 행 수가 맞을 때까지 잠깐(최대 5초) 기다린다
+  const waitRows = (left) => cy.get('body', { log: false }).then(($b) => {
+    const n = $b.find('.ant-table-wrapper').filter(':visible').first().find('.ant-table-tbody tr.ant-table-row').filter(':visible').length;
+    if (n !== expected && left > 0) { cy.wait(500, { log: false }); waitRows(left - 1); }
+  });
+  waitRows(10);
+  cy.get('body').then(($body) => {
+    const $table = $body.find('.ant-table-wrapper').filter(':visible').first();
+    const osIdx = $table.find('.ant-table-thead th').toArray().findIndex((th) => String(th.innerText || '').trim() === 'OS');
+    const rows = $table.find('.ant-table-tbody tr.ant-table-row').filter(':visible').toArray();
+    if (osIdx < 0 || rows.length !== expected || rows.length > maxRows) {
+      cy.log(`[${label}] Desktop/Server 구분 비교 건너뜀 — ${osIdx < 0 ? 'OS 컬럼이 꺼져 있음' : `목록 ${rows.length}행이 한 화면에 다 보이지 않거나 ${maxRows}행 초과`}`);
+      return;
+    }
+    const found = { desktop: 0, server: 0, unknown: 0 }; const names = [];
+    rows.forEach((tr) => {
+      const icon = tr.children[osIdx] && tr.children[osIdx].querySelector('img, svg');
+      if (!icon) { found.unknown += 1; names.push('(OS 표시 없음)'); return; }
+      cy.wrap(icon, { log: false }).trigger('mouseover', { force: true });
+      cy.get('.ant-tooltip:visible .ant-tooltip-inner', { timeout: 5000 }).last().invoke('text').then((t) => {
+        const name = String(t).trim(); names.push(name);
+        if (/server/i.test(name)) found.server += 1; else found.desktop += 1;
+      });
+      cy.wrap(icon, { log: false }).trigger('mouseout', { force: true });
+      cy.get('.ant-tooltip:visible', { timeout: 5000 }).should('not.exist');
+    });
+    cy.then(() => {
+      if (found.unknown) { cy.log(`[${label}] OS 표시가 없는 행 ${found.unknown}건 → Desktop/Server 구분 비교 건너뜀`); return; }
+      if (found.desktop !== split.desktop || found.server !== split.server) {
+        failWith(`[건수 불일치] ${label} — 대시보드의 Desktop / Server 숫자와 목록의 OS 기준 건수가 다릅니다`, [
+          `  ▶ 대시보드 : Desktop ${split.desktop} / Server ${split.server}`,
+          `  ▶ 목록(OS 기준) : Desktop ${found.desktop} / Server ${found.server}`,
+          `  ▶ 목록의 OS : ${names.join(', ')}`,
+          '  ▶ 기준 : OS 이름에 "Server" 가 있으면 Server 로 센다. 제품의 분류 기준이 다르면 이 검증을 조정해야 한다',
+        ]);
+      }
+      cy.log(`[${label}] Desktop ${found.desktop} / Server ${found.server} 일치`);
+    });
+  });
+});
+
 Cypress.Commands.add('clickIfExists', (selector, onFound, emptyMessage = '대상 요소 없음', options = {}) => {
   const { appearTimeout = 4000, interval = 500, spinnerTimeout = 20000 } = options;
 
@@ -317,8 +477,12 @@ Cypress.Commands.add('clickIfExists', (selector, onFound, emptyMessage = '대상
     cy.get('body', { log: false }).then(($body) => {
       if ($body.find(selector).filter(':visible').length > 0) {
         // 찾아둔 노드가 아니라 다시 조회한 최신 노드를 클릭 (detached 클릭 방지)
+        // 클릭 전에 카드에 적힌 숫자를 읽어 둔다 → onFound(count) 로 넘겨 이동한 목록의 건수와 비교할 수 있다
+        const cardEl = $body.find(selector).filter(':visible')[0];
+        const count = readCardCount(cardEl);
+        const split = readCardSplit(cardEl); // { desktop, server } 또는 null
         cy.get(selector).filter(':visible').first().click({ force: true });
-        if (onFound) onFound();
+        if (onFound) onFound(count, split);
       } else if (attemptsLeft > 0) {
         cy.wait(interval, { log: false });
         tryFind(attemptsLeft - 1);
@@ -467,7 +631,7 @@ Cypress.Commands.add('filltering', ({
 //
 // EN/JP 처럼 라벨이 긴 언어에서는 하위 탭이 탭바 밖으로 밀린다. 이때 Cypress 의
 // click() 은 "성공"하지만 antd 가 탭을 바꾸지 않아, 이전 탭 화면 그대로 검증하게 된다.
-// (11-8 이 같은 이유로 조직도 닫기 버튼을 먼저 누르고 있다)
+// (12-8 이 같은 이유로 조직도 닫기 버튼을 먼저 누르고 있다)
 //
 // 토글 버튼이라 두 번 누르면 다시 펼쳐지므로, 조직 트리가 보일 때만 누른다.
 Cypress.Commands.add('collapseOrgTree', () => {
@@ -567,7 +731,14 @@ const findForeignText = (lang, text) => {
 Cypress.Commands.add('assertPageFilters', (label, options = {}) => {
   const { selector = '.ant-pro-form-light-filter-container', timeout = 20000, ignore = [] } = options;
 
-  const expectedByLang = PAGE_FILTERS[label];
+  // CC인증 형상(mode=TTS_CC)은 화면 구성이 달라 전용 기대값 표를 쓴다
+  const MODE_NAME = String(Cypress.env('mode') || '').toUpperCase();
+  const PAGE_FILTERS = MODE_NAME === 'TTS_CC' ? PAGE_FILTERS_CC : PAGE_FILTERS_DEFAULT;
+  // TTSC 계열은 TTS 보다 빌드가 늦어 이전 필터 구성일 수 있다 → 전용 표(PAGE_FILTERS_TTSC)가 있으면 그것을 기준으로 하고,
+  // 공통 표(새 구성)와 맞아도 통과시킨다.
+  const ttscExpected = MODE_NAME.startsWith('TTSC') ? PAGE_FILTERS_TTSC[label] : null;
+  const expectedByLang = ttscExpected || PAGE_FILTERS[label];
+  const alsoAccept = ttscExpected ? PAGE_FILTERS[label] : null;
   if (!expectedByLang) {
     // optional: 여러 페이지를 공통 헬퍼로 훑을 때, 아직 수집하지 않은 페이지에서
     // 테스트를 깨뜨리지 않고 넘어가기 위한 옵션
@@ -622,7 +793,8 @@ Cypress.Commands.add('assertPageFilters', (label, options = {}) => {
       .reduce((t, re) => t.replace(new RegExp(re.source, 'g'), ' '), String($el.text()))
       .replace(/\s+/g, ' ').trim();
     const langs = Object.keys(expectedByLang);
-    const matched = langs.find((l) => toRegex(expectedByLang[l]).test(actual));
+    const matched = langs.find((l) => toRegex(expectedByLang[l]).test(actual)
+      || (alsoAccept && alsoAccept[l] && toRegex(alsoAccept[l]).test(actual)));
 
     if (matched) {
       // 일치했더라도 그 화면 언어에 맞지 않는 텍스트가 섞여 있으면 실패시킨다.
@@ -1048,7 +1220,10 @@ const closeColumnSetting = () => {
 //   options.ignore: [RegExp] — 제목이 일치하는 컬럼은 수집 결과에서 빼고 비교한다
 //     (TTSC 현황 > 정책 의 자산관리 컬럼처럼 검증하지 않기로 한 항목)
 // ---------------------------------------------------------------------
-Cypress.Commands.add('assertColumnSettingReset', (expectedStates, options = {}) => {
+Cypress.Commands.add('assertColumnSettingReset', (allExpectedStates, options = {}) => {
+  // notInTTSC 표시가 있는 컬럼은 TTSC 계열(TTSC · TTSC_STG)에 아직 없는 컬럼이다 (예: 2026-11 TTS 빌드에서 추가된 MAC)
+  const isTtscMode = String(Cypress.env('mode') || '').toUpperCase().startsWith('TTSC');
+  const expectedStates = allExpectedStates.filter((c) => !(isTtscMode && c.notInTTSC));
   const opts = { ...COLUMN_SETTING_DEFAULTS, ...options };
   const label = options.label || '컬럼 표시';
 

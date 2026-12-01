@@ -13,6 +13,7 @@
 //   npx cypress run --spec cypress/e2e/ColumnSettingDump.cy.js
 //   (현황만) --env dumpOnly=status
 //   (로그만) --env dumpOnly=log
+//   (소프트웨어 보안USB 만) --env dumpOnly=swusb   ← 현황·로그의 해당 메뉴만
 //   (언어)   --env dumpLang=EN     ← 기본 KR. 필터 라벨은 4개 언어분이 필요하다.
 //
 // 결과:
@@ -20,7 +21,7 @@
 //   cypress/results/page-filters-<LANG>.json       (필터 / 언어별로 파일 분리)
 // =====================================================================
 
-// 실행 모드 — --env mode=TTS|TTSC|TTSC_STG 로 지정 (기본 TTS)
+// 실행 모드 — --env mode=TTS|TTS_CC|TTSC|TTSC_STG 로 지정 (기본 TTS)
 const MODE = String(Cypress.env('mode') || 'TTS').trim().toUpperCase();
 
 // 수집한 컬럼명이 기대값 배열의 ko 라벨로 그대로 들어가므로 기본은 한국어다.
@@ -29,15 +30,18 @@ const LANG = Cypress.env('dumpLang') || 'KR';
 
 const MODE_CONFIG = {
   TTS: { loginCommand: 'loginTTS', id: 'admin01', password: '!Incasys1' },
-  TTSC: { loginCommand: 'loginTTSC', id: 'pshyun43@inca.co.kr', password: '!Incasys0' },
+  TTS_CC: { loginCommand: 'loginTTS_CC', id: 'admin01', password: '!Incasys0' }, // CC인증 형상 (엔드포인트 메뉴만 제공)
+  TTSC: { loginCommand: 'loginTTSC', id: 'pshyun43@inca.co.kr', password: 'Kjs11211!!' },
   TTSC_STG: { loginCommand: 'loginTTSC_STG', id: 'pshyun43@inca.co.kr', password: '!Incasys0' },
 };
 if (!MODE_CONFIG[MODE]) {
-  throw new Error(`알 수 없는 MODE: "${MODE}" — --env mode= 값은 'TTS' | 'TTSC' | 'TTSC_STG' 중 하나여야 합니다.`);
+  throw new Error(`알 수 없는 MODE: "${MODE}" — --env mode= 값은 'TTS' | 'TTS_CC' | 'TTSC' | 'TTSC_STG' 중 하나여야 합니다.`);
 }
 
 const isTTS = MODE === 'TTS';
-const ONLY = Cypress.env('dumpOnly') || null;   // 'status' | 'log' | null(전체)
+const ONLY = Cypress.env('dumpOnly') || null;   // 'status' | 'log' | 'swusb' | null(전체)
+// dumpOnly=swusb 이면 이름에 '소프트웨어 보안USB' 가 들어간 메뉴만 남긴다
+const wanted = (tab) => ONLY !== 'swusb' || tab.name.includes('소프트웨어 보안USB');
 
 const SETTING_BTN = '.ant-pro-table-list-toolbar-setting-items > :nth-child(2) > .anticon > svg';
 
@@ -192,6 +196,20 @@ const STATUS_TABS = [
       { nodeKey: 'checkListInfo', name: '점검대장' },
     ],
   },
+  // TTS 전용 메뉴. 보안USB 다음(order 4)에 있어 뒤의 자산관리·정책·명령전송이 한 칸씩 밀린다
+  ...(isTTS ? [{
+    name: '현황 > 소프트웨어 보안USB',
+    wait: 6000, // 목록이 늦게 떠서 2초로는 필터·컬럼 설정이 아직 없다
+    subs: [
+      { nodeKey: 'sercurityUSBexportInfo', name: '보안 USB 반출' },
+      { nodeKey: 'sercurityUSBImportInfo', name: '보안 USB 반입' },
+      { nodeKey: 'sercurityUSBResetInfo', name: '보안 USB 비밀번호 재설정' },
+      { nodeKey: 'sercurityUSBIssueRequest', name: '보안 USB 생성 신청' },
+      { nodeKey: 'sercurityUSBDisuseInfo', name: '보안 USB 반납신청' },
+      { nodeKey: 'manageNumberInfo', name: '관리번호' },
+      { nodeKey: 'checkListInfo', name: '점검대장' },
+    ],
+  }] : []),
   ...(isTTS ? [{
     name: '현황 > 자산관리',
     subs: [
@@ -201,7 +219,7 @@ const STATUS_TABS = [
   }] : []),
   { name: '현황 > 정책', subs: [] },
   { name: '현황 > 명령전송', subs: [] },
-].map((tab, order) => ({ ...tab, order }));
+].map((tab, order) => ({ ...tab, order })).filter(wanted);
 
 const statusTabSelector = (order) =>
   `[style="opacity: 1; order: ${order};"] > .ant-menu-title-content > a`;
@@ -215,7 +233,7 @@ if (ONLY !== 'log') {
       cy.wait(1000);
     });
 
-    STATUS_TABS.forEach(({ order, name, subs }) => {
+    STATUS_TABS.forEach(({ order, name, subs, wait = 2000 }) => {
       it(`${name} 수집`, () => {
         cy.get('body').then(($body) => {
           if (!$body.find(statusTabSelector(order)).length) {
@@ -223,7 +241,7 @@ if (ONLY !== 'log') {
             return;
           }
           cy.get(statusTabSelector(order)).click();
-          cy.wait(2000);
+          cy.wait(wait);
 
           // 기본 하위 탭: 필터 + 컬럼
           dumpFilters(name);
@@ -315,6 +333,23 @@ const LOG_TABS = [
       { nodeKey: 'policyUsbEvent', name: '이벤트' },
     ],
   },
+  // TTS 전용 메뉴. 라벨이 '보안USB' 정규식과 겹치므로 주소(href)로 찾는다
+  ...(isTTS ? [{
+    href: '/log/vmslog',
+    name: '로그 > 소프트웨어 보안USB',
+    subs: [
+      { nodeKey: 'integrity', name: '무결성 검증' },
+      { nodeKey: 'selfTest', name: '자체 검증' },
+      { nodeKey: 'carryOut', name: '보안 USB 반출' },
+      { nodeKey: 'carryIn', name: '보안 USB 반입' },
+      { nodeKey: 'resetPassword', name: '보안 USB 비밀번호 재설정' },
+      { nodeKey: 'issueRequest', name: '보안 USB 생성 신청' },
+      { nodeKey: 'disuse', name: '보안 USB 반납신청' },
+      { nodeKey: 'history', name: '사용 이력' },
+      { nodeKey: 'originalFileStorage', name: '원본파일 저장소' },
+      { nodeKey: 'policyUsbEvent', name: '이벤트' },
+    ],
+  }] : []),
   ...(isTTS ? [{
     key: 'assetManage',
     name: '로그 > 자산관리',
@@ -342,7 +377,7 @@ const LOG_TABS = [
       ]
       : [],
   },
-];
+].filter(wanted);
 
 if (ONLY !== 'status') {
   describe('로그 - 컬럼/필터 수집', () => {
@@ -353,9 +388,10 @@ if (ONLY !== 'status') {
       cy.wait(1500);
     });
 
-    LOG_TABS.forEach(({ key, name, subs }) => {
+    LOG_TABS.forEach(({ key, href, name, subs }) => {
       it(`${name} 수집`, () => {
-        cy.contains('.ant-menu-title-content > a', LOG_TAB_LABEL[key]).click({ force: true });
+        if (href) cy.get(`.ant-menu-title-content > a[href$="${href}"]`).click({ force: true });
+        else cy.contains('.ant-menu-title-content > a', LOG_TAB_LABEL[key]).click({ force: true });
         cy.wait(2500);
 
         // 기본 하위 탭: 필터 + 컬럼

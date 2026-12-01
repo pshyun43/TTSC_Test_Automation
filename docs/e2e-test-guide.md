@@ -7,7 +7,7 @@ Cypress로 관리자 콘솔의 로그인부터 대시보드, 현황, 정책, 로
 ```
 npm run test:e2e
    │
-   ├─ TTS_TTSC_Auto.cy.js 실행 (24개 섹션, 188개 테스트)
+   ├─ TTS_TTSC_Auto.cy.js 실행 (27개 섹션, 215개 테스트)
    │     ├─ errorDetection.js : HTTP 4xx/5xx · JS 오류 · 화면 에러 감시
    │     └─ languagePack.js   : 미처리 언어팩 코드 탐지
    │
@@ -47,12 +47,38 @@ cd C:\Users\pshyun43\Cypress_local
 
 | 하고 싶은 것 | 명령 | 비고 |
 |---|---|---|
-| 테스트 + 보고서 + Teams 전송 | `npm run test:e2e` | 보통은 이것만 실행 |
+| 브라우저 화면에서 실행·결과 확인 | `npm run console` | 품질 점검 콘솔 (아래 "웹 콘솔" 참고) |
+| 테스트 + 보고서 + Teams 전송 | `npm run test:e2e -- mode=TTSC lang=KR` | 보통은 이것만 실행. 실행 전 조건 상자 확인 |
 | 보고서만 다시 만들기 | `npm run test:report` | GUI로 실행했을 때 |
 | Teams로 다시 보내기 | `npm run test:notify` | 미리보기는 `--dry-run` |
 | 실패 1차 분류 보기 | `npm run test:triage` | 오탐 / 확인 필요 / 실제 이슈 / 환경 |
 | 실패 분석 + 테스트 수정 | Claude Code에서 `/analyze-failures` | 아래 "실패 분석" 참고 |
 | Cypress GUI로 실행 | `npm run test:open` | 보고서·Teams 자동 처리 안 됨 |
+
+### 웹 콘솔 (품질 점검 콘솔)
+
+명령어 대신 브라우저 화면에서 E2E 테스트와 취약점 점검을 실행하고 결과를 본다.
+
+```bash
+npm run console
+```
+
+`http://localhost:4780` 이 자동으로 열린다. 끄려면 실행한 터미널에서 Ctrl+C.
+
+| 영역 | 할 수 있는 것 |
+|---|---|
+| E2E 자동화 테스트 | 모드·언어·브라우저·창 표시를 골라 실행 (`npm run test:e2e` 와 같은 명령). 보고서 다시 만들기, 실패 1차 분류, Teams 전송 |
+| 취약점 점검 | Passive / Passive+Active / 보고서만 다시 만들기 (`scripts/zap-scan.ps1` 호출). 진행 상태, Active 정지, ZAP 컨테이너 종료 |
+| 실행 로그 | 진행 로그 실시간 표시, 성공·실패·스킵 수와 경과 시간, 실행 중지 |
+| 최근 결과 | 마지막 E2E 결과(실패 테스트와 1차 분류, 섹션별 결과)와 취약점 점검 결과(위험도별 건수, 경보 항목) |
+| 보고서 | 지난 E2E·취약점 보고서 목록에서 바로 열기, Excel 받기 |
+
+- 한 번에 한 작업만 실행된다. 실행 중에는 다른 실행 버튼이 잠긴다.
+- **같은 PC 에서만 접속된다** (127.0.0.1 바인딩). 다른 사람에게 주소를 공유해도 열리지 않는다.
+- Active 점검은 스테이징(TTSC_STG)과 사내 테스트 서버(TTS · TTS_CC)에서만 실행되고 확인란을 체크해야 버튼이 켜진다(대상을 바꾸면 다시 체크). TTSC 운영 강제 실행은 콘솔에서 제공하지 않는다.
+- Teams 전송, ZAP 컨테이너 종료, 실행 중지는 버튼을 두 번 눌러야 실행된다.
+- 콘솔을 끄면 돌던 작업도 함께 중지된다. 긴 실행 중에는 터미널을 닫지 않는다.
+- 포트를 바꾸려면 `node scripts/console-server.cjs --open --port 5000`.
 
 ---
 
@@ -71,71 +97,98 @@ npm run test:e2e
 
 ### 명령어 구성
 
-옵션을 붙일 때는 아래 형태를 지킨다. 한 부분이라도 빠지면 **오류 없이 다른 조건으로 실행**되므로 주의한다.
-
 ```
-npm run test:e2e  --  --browser chrome  --headed  --env mode=TTS,lang=CN
-└──── ① ────┘  └②┘  └───── ③ ─────┘  └─ ④ ─┘  └──────── ⑤ ────────┘
+npm run test:e2e  --  mode=TTS  lang=CN  --browser chrome  --headed
+└──── ① ────┘  └②┘  └── ③ ──┘ └─ ④ ─┘  └───── ⑤ ─────┘  └─ ⑥ ─┘
 ```
 
 | 번호 | 부분 | 뜻 | 빠뜨리면 |
 |---|---|---|---|
-| ① | `npm run test:e2e` | `package.json`의 스크립트 = `cypress run --spec cypress/e2e/TTS_TTSC_Auto.cy.js` | — |
-| ② | `--` | 뒤의 옵션을 npm 이 아니라 Cypress 에 넘기라는 구분자 | 옵션이 Cypress 에 전달되지 않음 |
-| ③ | `--browser chrome` | 실행 브라우저 (생략 시 Electron) | Electron 으로 실행 |
-| ④ | `--headed` | 브라우저 창을 띄움 (생략 시 창 없이 실행) | 창 없이 실행 |
-| ⑤ | `--env mode=TTS,lang=CN` | 실행 모드와 표시 언어. **`--env` 뒤에 쉼표로, 공백 없이** | 스펙의 기본 모드/언어로 실행 |
+| ① | `npm run test:e2e` | `scripts/run-e2e.cjs` 를 거쳐 `cypress run --spec cypress/e2e/TTS_TTSC_Auto.cy.js` 실행 | — |
+| ② | `--` | 뒤의 옵션을 npm 이 아니라 실행 스크립트에 넘기라는 구분자 | **옵션이 전달되지 않음** |
+| ③ | `mode=TTS` | 실행 모드 (`TTS` / `TTS_CC` / `TTSC` / `TTSC_STG`) | 스펙의 기본 모드로 실행 |
+| ④ | `lang=CN` | 표시 언어 (`KR` / `EN` / `JP` / `CN`) | 스펙의 기본 언어로 실행 |
+| ⑤ | `--browser chrome` | 실행 브라우저 (생략 시 Electron) | Electron 으로 실행 |
+| ⑥ | `--headed` | 브라우저 창을 띄움 (생략 시 창 없이 실행) | 창 없이 실행 |
 
-자주 하는 실수:
+`mode=` 와 `lang=` 은 `--env` 없이 그냥 적어도 되고, 순서와 대소문자는 상관없다.
+`npm run test:e2e` 는 `scripts/run-e2e.cjs` 를 거치는데, 이 스크립트가 아래 형태를 모두 같은 뜻으로 받아 Cypress 에 넘긴다.
 
-| 잘못된 예 | 문제 | 올바른 예 |
-|---|---|---|
-| `npm run test:e2e --env mode=TTS` | `--` 가 없어 `--env` 가 npm 에 먹힘 | `npm run test:e2e -- --env mode=TTS` |
-| `npm run test:e2e -- lang=CN mode=TTS` | `--env` 가 없어 그냥 무시됨 | `npm run test:e2e -- --env lang=CN,mode=TTS` |
-| `npm run test:e2e -- --env mode=TTS --env lang=CN` | `--env` 를 두 번 써서 앞의 값이 사라질 수 있음 | `npm run test:e2e -- --env mode=TTS,lang=CN` |
-| `--env mode=TTS, lang=CN` | 쉼표 뒤 공백 때문에 `lang` 이 끊김 | `--env mode=TTS,lang=CN` |
+| 이렇게 적어도 됨 | 설명 |
+|---|---|
+| `npm run test:e2e -- mode=TTSC lang=KR` | 가장 짧은 형태 (권장) |
+| `npm run test:e2e -- --env mode=TTSC,lang=KR` | Cypress 원래 형식 |
+| `npm run test:e2e -- --env mode=TTSC --env lang=KR` | `--env` 두 번도 합쳐 줌 |
+| `npm run test:e2e -- --browser chrome --headed mode=tts lang=en` | 소문자도 됨 |
 
-실행 직후 터미널 첫머리나 보고서 상단의 **모드 / 언어 / 브라우저** 표시로 의도한 조건인지 확인한다.
-보고서 파일명(`테스트결과보고서_TTS_CN_…`)에도 모드와 언어가 들어간다.
+**실행 직전에 아래 상자가 먼저 찍힌다. 모드·언어가 의도한 값인지 여기서 확인한다.**
 
-### 모드 지정 (`--env mode=`)
+```
+┌─ E2E 실행 조건 ─────────────────────────────────────────────────────────────────────────────────────────────────┐
+│ 모드     : TTSC                                                                                                 │
+│ 언어     : KR                                                                                                   │
+│ 브라우저 : chrome · 창 표시(headed)                                                                             │
+│ 명령     : cypress run --spec cypress/e2e/TTS_TTSC_Auto.cy.js --browser chrome --headed --env mode=TTSC,lang=KR │
+└─────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
+```
 
-모드(실행 환경)를 지정하려면 `--env mode=`를 붙인다. 대소문자는 구분하지 않는다.
+- 모드/언어를 안 주면 `TTSC_STG (미지정 → 스펙 기본값)` 처럼 **기본값을 쓴다고 표시**된다. 의도한 게 아니면 바로 중단(Ctrl+C)한다.
+- `mode=TTSX` 처럼 값이 틀리면 Cypress 를 띄우기 전에 `✖ mode 값이 잘못됐습니다` 로 멈춘다.
+- 명령만 확인하고 싶으면 `--dry-run` 을 붙인다. 실행하지 않고 상자만 출력한다.
+
+여전히 안 되는 한 가지: **`--` 를 빼먹는 것.** `npm run test:e2e mode=TTSC` 처럼 쓰면 npm 이 옵션을 가져가 스크립트에 도달하지 않는다.
+보고서 상단의 "모드 / 언어 / 브라우저"와 파일명(`테스트결과보고서_TTS_CN_…`)으로도 다시 확인할 수 있다.
+
+**래퍼가 Cypress 를 띄우는 방식**: `node_modules/cypress/bin/cypress` 를 node 로 직접 실행한다
+(`cypress` 패키지가 `exports` 로 내부 경로를 막아 두어 `require.resolve` 로는 찾을 수 없고, Windows 에서 `npx.cmd` 를 거치면 인자 전달이 꼬일 수 있어서다).
+그 파일이 없는 설치 구조면 `npx cypress` 로 넘어간다. 조건 상자는 찍히는데 바로 뒤에서 오류가 나면 "문제 해결"의 `ERR_PACKAGE_PATH_NOT_EXPORTED` 항목을 본다.
+
+### 모드 지정 (`mode=`)
+
+모드(실행 환경)를 지정하려면 `mode=`를 붙인다. 대소문자는 구분하지 않는다.
 
 ```bash
-npm run test:e2e -- --env mode=TTS
+npm run test:e2e -- mode=TTS
 ```
 
 ```bash
-npm run test:e2e -- --env mode=TTSC
+npm run test:e2e -- mode=TTSC
 ```
 
 ```bash
-npm run test:e2e -- --env mode=TTSC_STG
+npm run test:e2e -- mode=TTSC_STG
 ```
 
 | 모드 | 대상 | 계정 | 모드에 따라 달라지는 것 |
 |---|---|---|---|
 | `TTS` | 설치형 | `admin01` | 자산관리·검역소·롤백 등 TTS 전용 테스트 실행, 현황 메뉴 7개 |
+| `TTS_CC` | 설치형 CC인증 형상 (`https://192.168.4.140`) | `admin01` | 에이전트·엔드포인트·방화벽·자체보호만 실행. 매체제어·보안USB·소프트웨어 보안USB·자산관리 섹션, 언어 변경(2-3), 제품 이상 에이전트(3-9~3-11)는 스킵, CC 전용 테스트(9-32·9-33, 10-9~10-11, 18-3, 27-18~27-20) 실행. 한국어만 제공 |
 | `TTSC` | 클라우드 운영 | 회사 메일 계정 | TTS 전용 테스트는 스킵, 도움말 가이드 등 TTSC 전용 실행, 현황 메뉴 6개 |
 | `TTSC_STG` | 클라우드 스테이징 | 회사 메일 계정 | TTSC 와 동일 (접속 주소만 다름) |
 
 - 모드는 **로그인 명령·계정·화면 구성 차이(메뉴 개수, 트리 순번, 기대값)** 를 한 번에 결정한다.
+- `TTS_CC` 유의사항:
+  - 로그인 5회 연속 실패 시 계정이 5분 잠긴다(설정 > 계정 관리). 로그인 검증(1-1~1-3)은 관리자 계정으로 1회(재시도 시 2회)만 실패하고 바로 1-4 가 정상 로그인하므로 잠기지 않지만, 짧은 시간에 여러 번 반복 실행하지 않는다. 빈값 로그인(1-1)은 안내 문구가 아니라 브라우저 기본 필수 입력 검증으로 확인한다. 계정/비밀번호를 바꿨다면 스펙의 `MODE_CONFIG.TTS_CC` 부터 맞춘다.
+  - 현황 화면의 필터 구성이 TTS 와 다르다(예: `로컬 IP` → `IP`, 플러그인·MAC·정책 필터 없음). 기대값은 `pageFilters.js` 의 `PAGE_FILTERS_CC` 에 따로 두고, 대시보드 ⧁버튼 테스트와 필터 검색 테스트(8-5~8-7)도 CC 필터 기준으로 검증한다.
+  - 컬럼 기본값은 스펙의 `CC_COLUMNS`, 필터 기대값은 `pageFilters.js` 의 `PAGE_FILTERS_CC` 를 쓴다 (2026-11-26 수집). 화면 구성은 `cypress/results/cc-scan/` 참고.
+  - 로그인 세션 유지 시간이 5분이라 세션 만료로 간헐 실패가 날 수 있다. 실패한 테스트만 다시 돌려 확인한다.
   TTSC 를 TTS 로 돌리면 로그인부터 실패하고, 반대로 TTS 를 TTSC 로 돌리면 자산관리 등이 전부 스킵된다.
 - `--env mode`를 주지 않으면 `TTS_TTSC_Auto.cy.js` 상단의 `DEFAULT_MODE` 값으로 실행된다.
   기본값을 바꾸려면 그 한 줄만 고친다.
 - 잘못된 값을 주면 테스트 시작 전에 `알 수 없는 MODE` 오류로 멈춘다 (엉뚱한 모드로 40분 도는 일은 없다).
 - 기대값 수집 도구(`ColumnSettingDump.cy.js`)와 커버리지 도구(`CoverageScan.cy.js`)도 같은 `--env mode`를 받는다 (이 둘의 기본값은 `TTS`).
 
-### 언어 지정 (`--env lang=`)
+### 언어 지정 (`lang=`)
 
-표시 언어를 바꿔 실행하려면 `lang=`을 쓴다 (KR / EN / JP / CN). 모드와 같이 줄 때는 쉼표로 잇는다.
+표시 언어를 바꿔 실행하려면 `lang=`을 쓴다 (KR / EN / JP / CN). 모드와 같이 줄 때는 띄어서 나란히 적는다.
 
 ```bash
-npm run test:e2e -- --env mode=TTSC,lang=EN
+npm run test:e2e -- mode=TTSC lang=EN
 ```
 
 로그인 세션을 만들 때 이 언어로 전환하고 세션에 저장하므로, 모든 테스트가 같은 언어로 실행된다.
+TTSC 에서 같은 계정이 다른 곳에 로그인돼 있으면 "기존 세션을 종료하고 로그인하시겠습니까" 창이 뜨는데,
+`login()` 이 자동으로 [확인]을 눌러 이어 간다. 그 순간 다른 쪽(예: 브라우저에 열어 둔 콘솔)은 로그아웃된다.
 필터·검증 메시지 기대값은 4개 언어를 모두 갖고 있어 어느 언어로 돌려도 같은 테스트가 통과해야 한다.
 한 언어에서만 실패하면 그 언어의 언어팩 문구가 바뀌었을 가능성이 크다 (실패 메시지에 기대/실제 문구가 나온다).
 
@@ -156,16 +209,16 @@ npm run test:e2e -- --env mode=TTSC,lang=EN
 
 | 옵션 | 기본값 | 설명 |
 |---|---|---|
-| `mode=TTS\|TTSC\|TTSC_STG` | 스펙의 `DEFAULT_MODE` | 실행 환경 |
+| `mode=TTS\|TTS_CC\|TTSC\|TTSC_STG` | 스펙의 `DEFAULT_MODE` | 실행 환경 |
 | `lang=KR\|EN\|JP\|CN` | 스펙의 기본값 | 표시 언어 |
 | `failOnDetectedErrors=true` | 꺼짐 | HTTP/JS/화면 오류가 감지되면 해당 테스트를 실패 처리 (기본은 기록만) |
 | `failOnConsoleError=true` | 꺼짐 | `console.error` / 처리 안 된 Promise 거부도 실패 처리 |
 | `failOnUncaughtException=false` | 켜짐 | 앱 JS 예외를 기록만 하고 테스트는 계속 진행 |
 
-여러 개를 줄 때는 쉼표로 잇는다.
+여러 개를 줄 때는 띄어서 나란히 적는다 (`--env a=1,b=2` 형식도 된다).
 
 ```bash
-npm run test:e2e -- --env mode=TTSC,lang=JP,failOnDetectedErrors=true
+npm run test:e2e -- mode=TTSC lang=JP failOnDetectedErrors=true
 ```
 
 > `npm run test:open`(Cypress GUI)으로 실행하면 `after:run` 이벤트가 발생하지 않아
@@ -209,7 +262,7 @@ npm run test:e2e -- --browser firefox
 언어 등 다른 옵션과 같이 쓸 수 있다.
 
 ```bash
-npm run test:e2e -- --browser chrome --env lang=EN
+npm run test:e2e -- --browser chrome lang=EN
 ```
 
 설치 경로가 특이한 브라우저는 실행 파일 경로를 직접 줄 수도 있다.
@@ -314,7 +367,7 @@ npm run test:report
 | 머리 | `PASS` / `FAIL` 배지, 모드·언어·스펙·브라우저, 시작·종료·소요 시간 | **모드와 언어가 의도한 조건인지** 먼저 확인 |
 | 성공률 도넛 + KPI 카드 | 전체 / 성공 / 실패 / 스킵 / 감지 오류·언어팩 누락 수 | 스킵은 대부분 다른 모드 전용 테스트라 정상 |
 | 가장 오래 걸린 테스트 TOP 5 | 소요 시간 순 | 갑자기 길어진 테스트는 대기 시간 초과가 반복된 것일 수 있음 |
-| 섹션별 결과 | 24개 섹션의 성공/실패/스킵과 비율 막대 | 특정 섹션에 실패가 몰려 있으면 그 화면 자체가 바뀐 것 |
+| 섹션별 결과 | 27개 섹션의 성공/실패/스킵과 비율 막대 | 특정 섹션에 실패가 몰려 있으면 그 화면 자체가 바뀐 것 |
 | **실패 상세** | 실패 건마다 아래 항목 | 분석의 출발점 |
 | 감지된 오류 | HTTP 4xx/5xx, JS 예외, 콘솔 오류, 화면 오류 메시지 | 실패하지 않은 테스트에서 난 오류도 여기 남는다 |
 | 언어팩 누락 | 미처리 언어팩 코드가 노출된 페이지 | 테스트는 통과시키지만 언어팩 담당자에게 전달 |
@@ -323,7 +376,7 @@ npm run test:report
 **실패 상세** 한 건에는 다음이 들어 있다.
 
 ```
-[1] [17-3] 검사설정 > 예약 검사 페이지 …   [테스트 오탐 가능성 · 셀렉터/화면 구조]   17) 정책 > 엔드포인트
+[1] [19-3] 검사설정 > 예약 검사 페이지 …   [테스트 오탐 가능성 · 셀렉터/화면 구조]   19) 정책 > 엔드포인트
     근거       셀렉터가 가리키는 요소가 없거나 여러 개 — 화면 구조 변경, 모드별 차이, 순번 셀렉터일 가능성
     다음 조치  스크린샷으로 요소가 실제로 있는지 본다. 있으면 셀렉터를 이름 기반으로 …
     위치       TTS_TTSC_Auto.cy.js:2136 · commands.js:812
@@ -348,7 +401,7 @@ npm run test:report
 | 시트 | 내용 |
 |---|---|
 | `요약` | 모드·언어·브라우저·시각·소요, 전체/성공/실패/스킵/성공률, 섹션별 한 줄 요약 |
-| `테스트 결과` | 188행. 스펙 ID, 케이스 No., 분류, 화면/메뉴, 섹션, 테스트, 결과, 소요, **실패 분류(1차) / 근거 / 다음 조치**, 오류, 스크린샷 경로. 실패 행은 빨간 글씨 |
+| `테스트 결과` | 215행. 스펙 ID, 케이스 No., 분류, 화면/메뉴, 섹션, 테스트, 결과, 소요, **실패 분류(1차) / 근거 / 다음 조치**, 오류, 스크린샷 경로. 실패 행은 빨간 글씨 |
 | `오류 감지` | 유형 / 테스트 / 메시지 / 상세 |
 | `언어팩 누락` | 페이지 / 누락 코드 |
 
@@ -434,7 +487,7 @@ Cypress_local/
 ├─ package.json                   npm 스크립트
 ├─ cypress/
 │  ├─ e2e/
-│  │  ├─ TTS_TTSC_Auto.cy.js      본 테스트 스펙 (24개 섹션)
+│  │  ├─ TTS_TTSC_Auto.cy.js      본 테스트 스펙 (27개 섹션)
 │  │  ├─ ColumnSettingDump.cy.js  필터 / 컬럼 기대값 수집 도구 (검증 아님)
 │  │  └─ CoverageScan.cy.js       화면 요소 인벤토리 수집 도구 (검증 아님)
 │  ├─ support/
@@ -444,6 +497,9 @@ Cypress_local/
 │  │  └─ pageFilters.js           페이지별 필터 영역 기대값 (KR/EN/JP/CN)
 │  └─ results/                    실행 결과·보고서 (git 제외)
 ├─ scripts/
+│  ├─ console-server.cjs          품질 점검 콘솔 서버 (npm run console) · 화면은 console/index.html
+│  ├─ run-e2e.cjs                 npm run test:e2e 래퍼 (옵션 정리 · 실행 조건 표시 · cypress bin 직접 실행)
+│  ├─ update-page-filters.cjs     필터 기대값 수집 결과 → pageFilters.js 반영 (차이 확인 / --apply)
 │  ├─ test-report.cjs             결과 보고서 생성
 │  ├─ failure-triage.cjs          실패 1차 분류 (보고서에 자동 반영, npm run test:triage)
 │  ├─ teams-notify.cjs            Teams 전송
@@ -472,25 +528,32 @@ Cypress_local/
 | 4) 대시보드 - 엔드포인트 | ⧁버튼 → 필터 항목, 기간 전환, 악성코드 TOP5 팝업 |
 | 5) 대시보드 - 매체제어 | ⧁버튼 → 필터 항목, 매체 종류 전환, 차단 TOP5 팝업 |
 | 6) 대시보드 - 보안USB | ⧁버튼 → 페이지 이동, 기간 전환, 사용량 TOP5 팝업 |
-| 7) 현황 - 공통 | 조직/사용자 추가 입력값 검증, 사용자명/ID/IP 검색, 2depth 메뉴 순회 |
-| 8) 현황 - 에이전트 | 필터 항목, 우클릭 메뉴 28종 팝업, 사용자 상세정보, 컬럼 초기화 |
-| 9) 현황 - 엔드포인트 | 필터 항목, 우클릭 메뉴, 사용자 상세정보, 컬럼 초기화, 검역소(TTS 전용) |
-| 10) 현황 - 매체제어 | 일반정보 / 매체 사용 신청 / 일반 USB 사용 신청 / 저장장치 / HID 장치 |
-| 11) 현황 - 보안USB | 일반정보 / 장치관리 / 반출 / 반입 / 비밀번호 재설정 / 사전발급 / 관리번호 / 점검대장 |
-| 12) 현황 - 자산관리 | 일반정보, 시스템 반출 / 반입 (TTS 전용) |
-| 13) 현황 - 정책 | 필터 항목, 정책 배포·갱신 팝업, 컬럼 초기화 |
-| 14) 현황 - 명령전송 | 필터 항목, 명령전송 상세정보 팝업, 컬럼 초기화 |
-| 15) 정책 - 공통 | 정책 정보 갱신 메시지, 2depth 메뉴 반복 |
-| 16~22) 정책 하위 | 각 페이지 확인, 항목 추가 → 정책 저장 → **추가 항목 삭제(원상 복구)** |
-| 23) 로그 | 2depth 메뉴 반복, 상위/하위 탭 필터 항목, 컬럼 초기화 |
-| 24) 설정 | 시스템 관리자(조직 구성 / 계정 관리 / 공지사항), 비밀번호 정책 입력값 검증, 각 설정 팝업 |
+| 7) 대시보드 - 소프트웨어 보안USB | 업무별 현황 "전체" · ⧁버튼 클릭 시 현황/로그의 해당 탭으로 이동 (TTS 전용) |
+| 8) 현황 - 공통 | 조직/사용자 추가 입력값 검증, 사용자명/ID/IP 검색, 2depth 메뉴 순회 |
+| 9) 현황 - 에이전트 | 필터 항목, 우클릭 메뉴 28종 팝업, 사용자 상세정보, 컬럼 초기화 |
+| 10) 현황 - 엔드포인트 | 필터 항목, 우클릭 메뉴, 사용자 상세정보, 컬럼 초기화, 검역소(TTS 전용) |
+| 11) 현황 - 매체제어 | 일반정보 / 매체 사용 신청 / 일반 USB 사용 신청 / 저장장치 / HID 장치 |
+| 12) 현황 - 보안USB | 일반정보 / 장치관리 / 반출 / 반입 / 비밀번호 재설정 / 사전발급 / 관리번호 / 점검대장 |
+| 13) 현황 - 소프트웨어 보안USB | 일반정보(우클릭 메뉴) / 반출 / 반입 / 비밀번호 재설정 / 생성 신청 / 반납신청 / 관리번호 / 점검대장, 컬럼 초기화 (TTS 전용) |
+| 14) 현황 - 자산관리 | 일반정보, 시스템 반출 / 반입 (TTS 전용) |
+| 15) 현황 - 정책 | 필터 항목, 정책 배포·갱신 팝업, 컬럼 초기화 |
+| 16) 현황 - 명령전송 | 필터 항목, 명령전송 상세정보 팝업, 컬럼 초기화 |
+| 17) 정책 - 공통 | 정책 정보 갱신 메시지, 2depth 메뉴 반복 |
+| 18~25) 정책 하위 | 각 페이지 확인, 항목 추가 → 정책 저장 → **추가 항목 삭제(원상 복구)** |
+| 26) 로그 | 2depth 메뉴 반복, 상위/하위 탭 필터 항목, 컬럼 초기화 |
+| 27) 설정 | 시스템 관리자(조직 구성 / 계정 관리 / 공지사항), 비밀번호 정책 입력값 검증, 각 설정 팝업 |
 
 ### 모드별 차이
 
 - `itTTS(...)` / `itTTSC(...)`로 선언된 테스트는 해당 모드가 아니면 **스킵**된다.
   보고서의 "스킵" 수는 대부분 이것이다.
-- TTS 전용: 롤백/업데이트 컨텍스트 메뉴, 자산관리, 검역소 탭(현황 9-8, 로그 23-3), 조직 트리 메뉴의 검역소 파일 동기화, 제품 버전 관리, 데이터 백업/복구, 시스템 설정 등
-- TTSC 전용: 도움말 가이드(2-5, 2-6), 이메일 유효성 추가 검증(7-4)
+- TTS 전용: 소프트웨어 보안USB(대시보드 7 · 현황 13 · 정책 23 · 로그 26-7), 롤백/업데이트 컨텍스트 메뉴, 자산관리, 검역소 탭(현황 10-8, 로그 26-3), 조직 트리 메뉴의 검역소 파일 동기화, 제품 버전 관리, 데이터 백업/복구, 시스템 설정 등
+- TTSC 전용: 도움말 가이드(2-5, 2-6), 이메일 유효성 추가 검증(8-4)
+- 같은 테스트인데 모드에 따라 **기대값·순번이 달라지는 곳** (스펙에서 `isTTS` 로 분기):
+  - 현황 2depth 메뉴 수: TTS 8개 / TTSC 6개 (소프트웨어 보안USB · 자산관리 없음) — 8-8
+  - 조직 트리 우클릭 메뉴 순번: TTSC 는 "검역소 파일 동기화"가 없어 조직/사용자 추가 항목이 한 칸 앞 — 8-1~8-4
+  - 현황 > 정책 필터·컬럼: TTSC 는 자산관리 항목 없음 (`pageFilters.js` 의 `'현황 > 정책 (TTSC)'` 키) — 15-1, 15-5
+  - 정책 > 엔드포인트 트리: TTSC 는 처음부터 펼쳐져 있어 순번 클릭 대신 `expandAllTreeNodes()` 로 전부 펼친 뒤 이름 기준으로 선택 — 19-x
 
 ### 데이터가 없을 때
 
@@ -502,7 +565,7 @@ Cypress_local/
 - **컨텍스트 메뉴 / confirm 팝업**: 팝업만 열고 확인(실행) 버튼은 누르지 않는다. 실제 명령이 전송되지 않는다.
 - **정책 추가 테스트**: 저장 성공을 확인한 뒤 추가한 항목을 삭제하고 다시 저장해 원상 복구한다.
   테스트가 중간에 실패하면 `AutoTesting_NNNN` / `TestAuto_NNNN` 이름의 항목이 남을 수 있으니 수동으로 지운다.
-- **24-8 비밀번호 정책**: 비밀번호 복잡도 설정을 켜고 저장한다(이미 켜져 있으면 건드리지 않음).
+- **27-8 비밀번호 정책**: 비밀번호 복잡도 설정을 켜고 저장한다(이미 켜져 있으면 건드리지 않음).
 
 ---
 
@@ -521,7 +584,9 @@ Cypress_local/
 
 - 기본 동작은 **기록만** 하고 테스트는 통과시킨다. 실패로 처리하려면 `--env failOnDetectedErrors=true`.
 - 버그가 아닌 응답은 파일 상단의 허용 목록에서 관리한다.
-  - `ALLOWED_HTTP_RESPONSES`: 중복 로그인(401), 구글 푸시 등록(429), SmartScreen 외부 요청 등
+  - `ALLOWED_HTTP_RESPONSES`: 중복 로그인(`gettoken` 401/400), 구글 푸시 등록(429), SmartScreen 외부 요청 등
+  - `NON_FAILING_MESSAGES` 의 `Cannot read properties of undefined (reading 'code')` 는 기간 버튼을 빠르게 눌러 요청이 취소될 때
+    앱이 내는 오류다. 테스트는 통과시키고 보고서 "오류 감지"에만 남긴다 (앱 쪽 경미한 결함, 개발팀 공유 대상)
   - `NON_FAILING_MESSAGES`: 기록은 하되 실패시키지 않을 메시지 (`ResizeObserver loop` 등)
   - `RECORD_SKIP_MESSAGES`: 기록에서도 제외할 노이즈
 
@@ -537,6 +602,7 @@ Cypress_local/
 | 명령 | 방식 | 사용처 |
 |---|---|---|
 | `cy.assertPageFilters('라벨')` | 필터 영역 전체 텍스트를 `pageFilters.js` 기대값(KR/EN/JP/CN 중 하나)과 **정확히** 비교. 화면 언어가 아닌 문자가 섞여도 실패 | 현황/로그 각 페이지 |
+| `cy.assertListCount(count, '라벨')` | 대시보드 카드 숫자와 ⧁버튼으로 이동한 목록의 건수(표 위 `총 N`)가 같은지 비교. `count` 는 `cy.clickIfExists(선택자, (count) => {…})` 가 클릭 전에 카드에서 읽어 넘겨준다. `{ split }` 을 주면 카드의 `Desktop N / Server M` 도 비교한다 — 목록의 OS 아이콘에 마우스를 올려 나온 OS 이름에 `Server` 가 있으면 Server 로 센다(30행 이하이고 전부 한 화면에 보일 때만) | 대시보드 건수 정합성 테스트(3-12~3-17, 4-12~4-15, 5-11, 6-9) |
 | `cy.filltering({ requiredSets, extraAllowed })` | 필수 항목 세트가 있는지, 허용 목록 외 텍스트가 없는지 확인 | 대시보드 ⧁버튼으로 이동한 페이지 |
 
 날짜 토큰은 실행 시점 기준으로 바뀐다.
@@ -577,10 +643,35 @@ npx cypress run --spec cypress/e2e/ColumnSettingDump.cy.js --env dumpLang=KR
 
 ### 2) 결과 반영
 
-| 수집 결과 | 반영 위치 |
+| 수집 결과 | 반영 위치 | 방법 |
+|---|---|---|
+| `cypress/results/page-filters-<LANG>.json` | `cypress/support/pageFilters.js`의 해당 페이지 KR/EN/JP/CN 값 | 아래 `update-page-filters.cjs` 로 자동 반영 |
+| `cypress/results/column-setting-defaults.json` | `TTS_TTSC_Auto.cy.js`의 `..._DEFAULT_COLUMNS` 배열 | 수동 반영 |
+
+**필터 기대값은 스크립트로 반영한다.** 먼저 차이만 보고, 의도된 화면 변경이 맞으면 `--apply` 로 적용한다.
+
+```bash
+node scripts/update-page-filters.cjs EN
+```
+
+```bash
+node scripts/update-page-filters.cjs EN --apply
+```
+
+| 옵션 | 설명 |
 |---|---|
-| `cypress/results/page-filters-<LANG>.json` | `cypress/support/pageFilters.js`의 해당 페이지 KR/EN/JP/CN 값 |
-| `cypress/results/column-setting-defaults.json` | `TTS_TTSC_Auto.cy.js`의 `..._DEFAULT_COLUMNS` 배열 |
+| `<LANG>` (필수) | 비교할 언어. `KR` / `EN` / `JP` / `CN`. 언어마다 한 번씩 실행 |
+| `--apply` | 차이를 `pageFilters.js` 에 써 넣는다. 없으면 출력만 |
+| `--only "로그 > 방화벽"` | 라벨이 그 문자열로 시작하는 페이지만 반영 |
+| `--force-mode` | TTSC 로 수집한 파일도 적용 허용 (아래 주의 참고) |
+
+- 수집 당시 날짜가 들어 있는 기간 값은 `{TODAY_TIME_RANGE}` / `{WEEK_RANGE}` / `{ANY_TIME_RANGE}` / `{ANY_DATE_RANGE}` 토큰으로 바꿔서 비교·저장한다.
+  기존 값이 `{ANY_*}` 토큰이면 날짜만 다른 경우는 "변경 없음"으로 본다.
+- 출력은 페이지별로 `기존 / 수집` 두 줄과 바뀐 위치를 보여 준다. 적용 뒤 같은 명령을 다시 돌리면 차이 0 이어야 한다.
+- **주의**: 수집 파일의 모드가 TTS 가 아니면 `--apply` 를 거부한다. `pageFilters.js` 의 기본 키는 TTS 화면 기준이고
+  TTSC 차이는 `'현황 > 정책 (TTSC)'` 처럼 별도 키로 두기 때문이다. TTSC 전용 키를 고칠 때만 `--force-mode` 를 쓰고 그 키만 손으로 옮긴다.
+- 기대값을 고치면 그 차이는 더 이상 실패로 잡히지 않는다. 화면이 바뀐 게 맞는지(개발 변경 사항) 확인한 뒤 적용한다.
+  (예: 2026-10 에 로그 > 방화벽 5개 탭과 자산관리 6개 페이지의 `IP` / `대표 IP` 가 `로컬 IP` 로 바뀐 것을 이 절차로 반영했다.)
 
 ### 3) 테스트 케이스 엑셀 갱신
 
@@ -687,7 +778,7 @@ Claude Code(데스크톱 앱 또는 `claude` CLI)에서 **이 프로젝트 폴�
 만 입력하면 마지막 실행의 실패 전체를 본다. 특정 건만 보거나 추가 정보를 주려면 같이 적는다.
 
 ```
-/analyze-failures 17-3 만 봐줘. TTSC 트리는 처음부터 펼쳐져 있음
+/analyze-failures 19-3 만 봐줘. TTSC 트리는 처음부터 펼쳐져 있음
 ```
 
 캡처한 화면을 붙여 주면 그 이미지를 우선 근거로 쓴다. Cypress 실행 화면의 실패 스크린샷(Cypress 앱 왼쪽 로그 + 오른쪽 브라우저)이 가장 유용하다.
@@ -770,8 +861,13 @@ Claude Code(데스크톱 앱 또는 `claude` CLI)에서 **이 프로젝트 폴�
 | 필터 검증 실패에 다른 페이지 이름이 나옴 | 하위 탭이 화면 밖으로 밀려 클릭이 안 먹음 → 해당 테스트 앞에 `cy.collapseOrgTree()` 확인 |
 | 정책 화면에 `AutoTesting_` 항목이 남아 있음 | 테스트가 저장 후 삭제 전에 실패함 → 수동 삭제 |
 | 스킵 수가 많음 | 정상. `itTTS`/`itTTSC` 테스트는 다른 모드에서 스킵됨 |
-| 지정한 모드/언어로 안 돌아감 | `--` 또는 `--env` 누락, `--env` 두 번 사용 → "명령어 구성" 표대로 다시 입력 |
-| `알 수 없는 MODE` | `--env mode=` 값 오타 → `TTS` / `TTSC` / `TTSC_STG` 중 하나 |
+| 지정한 모드/언어로 안 돌아감 | `--` 누락 → `npm run test:e2e -- mode=… lang=…`. 실행 직전 "E2E 실행 조건" 상자에서 확인 |
+| `✖ mode 값이 잘못됐습니다` / `알 수 없는 MODE` | `mode=` 값 오타 → `TTS` / `TTSC` / `TTSC_STG` 중 하나 |
+| 조건 상자 뒤에 `ERR_PACKAGE_PATH_NOT_EXPORTED … './bin/cypress'` | 예전 `run-e2e.cjs` (require.resolve 방식) → 최신 코드로 갱신. 그래도 나면 `node node_modules/cypress/bin/cypress --version` 으로 Cypress 설치 확인 |
+| `cypress` 명령을 찾을 수 없음 / `node_modules` 없음 | 의존성 미설치 → `npm install` 후 재실행 |
+| 2-1 로그인에서 "기존 세션을 종료하고 로그인하시겠습니까" 창 | 같은 계정이 다른 곳에 로그인됨(TTSC). `login()` 이 [확인]을 자동으로 누르고 `gettoken 400` 은 허용 목록에 있어 정상. 계속 실패하면 다른 브라우저의 로그인 상태 확인 |
+| `validate-session` 실패 (TTSC_STG) | 접속 주소에 `/user/login` 같은 경로가 붙어 있음 → `commands.js` `ENVIRONMENTS` 에는 호스트만 적는다 |
+| 필터 검증 실패에 `대표 IP` / `IP` 와 `로컬 IP` 차이 | 2026-10 화면 변경으로 기대값은 이미 `로컬 IP` 로 갱신됨. 예전 코드면 최신 `pageFilters.js` 로 갱신, 화면이 다시 바뀌었으면 "기대값 관리"로 재수집 |
 | headed 실행 중 갑자기 여러 테스트가 시간 초과 | 테스트 창이 최소화되거나 다른 창에 가려짐 → headless 로 다시 실행 |
 | `/analyze-failures` 가 목록에 없음 | 다른 폴더를 열었거나 세션이 오래됨 → `Cypress_local` 폴더로 새 세션 |
 | `Browser not found` | `--browser` 이름 오타 또는 미설치 → `npx cypress info`로 이름 확인 |

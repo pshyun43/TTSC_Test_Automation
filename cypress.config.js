@@ -45,6 +45,26 @@ module.exports = defineConfig({
       //   bash:        HTTP_PROXY=http://localhost:8090 HTTPS_PROXY=http://localhost:8090 NODE_TLS_REJECT_UNAUTHORIZED=0 npx cypress run
       // 변수 미설정 시 평소 E2E 실행에는 아무 영향 없음.
 
+      // === 실행 영상 화질 ===
+      // 창 없이(headless) 돌리면 브라우저 창이 1280x720 이라, 왼쪽 명령 로그를 빼고 남은
+      // 자리에 1440x900 화면이 절반 이하로 줄어들어 녹화된다(글자가 뭉개짐).
+      // 영상을 녹화할 때만 창을 키워 화면이 줄어들지 않고 그대로 찍히게 한다.
+      // 창 크기는 테스트 동작(cy.viewport)에는 영향이 없다. 영상 파일은 그만큼 커진다.
+      const VIDEO_WINDOW = { width: 2048, height: 1152 };
+      on("before:browser:launch", (browser = {}, launchOptions) => {
+        if (!config.video || !browser.isHeadless) return launchOptions;
+        const { width, height } = VIDEO_WINDOW;
+        if (browser.name === "electron") {
+          launchOptions.preferences.width = width;
+          launchOptions.preferences.height = height;
+        } else if (browser.family === "chromium") {
+          launchOptions.args.push(`--window-size=${width},${height}`, "--force-device-scale-factor=1");
+        } else if (browser.family === "firefox") {
+          launchOptions.args.push(`--width=${width}`, `--height=${height}`);
+        }
+        return launchOptions;
+      });
+
       // === 실행 결과 저장 + 결과 보고서 자동 생성 ===
       // cypress run 이 모두 끝나면(after:run) 테스트별 결과를 run-results.json 으로
       // 남기고 scripts/test-report.cjs 로 HTML/Excel 보고서를 만든다.
@@ -100,6 +120,8 @@ module.exports = defineConfig({
 
         // Teams 웹훅이 설정돼 있으면 결과 카드를 채널로 보낸다 (scripts/teams-notify.cjs 참고)
         const teams = require("./scripts/teams-notify.cjs");
+        // 품질 점검 콘솔에서 실행하면 자동 전송하지 않는다 → 화면의 "Teams 로 보내기" 버튼으로만 보낸다
+        if (process.env.TEAMS_AUTO_NOTIFY === "off") { console.log("[Teams] 자동 전송 안 함 (콘솔의 'Teams 로 보내기' 버튼으로 전송)"); return; }
         if (!teams.isConfigured()) return;
         return teams.notify({ reportFiles })
           .then((r) => console.log(r.sent ? `[Teams] 전송 완료` : `[Teams] 전송 안 함: ${r.reason}`))

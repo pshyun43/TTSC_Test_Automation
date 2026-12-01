@@ -52,7 +52,7 @@ const RULES = [
     category: 'test_timing', confidence: 'medium',
     test: /to be 'enabled'|to be 'visible'|to be 'checked'|to have class|is being covered by another element|was covered by|not visible because/i,
     reason: '요소 상태(활성/표시/체크)가 기대 시점에 갖춰지지 않음 — 비동기 로딩이나 앞선 모달이 남아 있을 가능성',
-    nextStep: '스크린샷에서 모달/로딩 상태를 확인한다. 설정 화면이면 서버값 재로딩으로 되돌아갔는지(24-8 패턴) 본다.',
+    nextStep: '스크린샷에서 모달/로딩 상태를 확인한다. 설정 화면이면 서버값 재로딩으로 되돌아갔는지(27-8 패턴) 본다.',
   },
   {
     category: 'test_timing', confidence: 'medium',
