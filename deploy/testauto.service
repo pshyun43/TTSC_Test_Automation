@@ -1,0 +1,24 @@
+# 품질 점검 콘솔 — systemd 서비스 (서버에서 직접 실행하는 방식)
+# 설치:  cp deploy/testauto.service /etc/systemd/system/ && systemctl daemon-reload && systemctl enable --now testauto
+# 로그:  journalctl -u testauto -f
+[Unit]
+Description=QA console (Cypress E2E / ZAP)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=testauto
+WorkingDirectory=/opt/testauto
+ExecStart=/usr/bin/node scripts/console-server.cjs
+Restart=on-failure
+RestartSec=5
+# 중지할 때 돌고 있던 Cypress·브라우저까지 같이 끈다
+KillMode=control-group
+Environment=TZ=Asia/Seoul
+# pwsh(snap) 를 찾을 수 있게 /snap/bin 포함
+Environment=PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/snap/bin
+Environment=CYPRESS_CACHE_FOLDER=/opt/testauto/.cache/Cypress
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,1019 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>품질 점검 콘솔</title>
+<link rel="icon" href="assets/mark.png">
+<style>
+/* 레이아웃: 왼쪽 실행 패널(고정 폭) · 오른쪽 실행 로그 → 최근 결과 2열 → 보고서 목록 */
+:root {
+  --bg: #eef2f7; --surface: #ffffff; --sunken: #f4f7fb;
+  --ink: #14202e; --muted: #5a6b7d; --faint: #8794a3; --line: #dbe3ec;
+  --brand-1: #0d4ea6; --brand-2: #2f8fe3;
+  --accent: #1565c0; --accent-ink: #ffffff; --accent-soft: #e4effb;
+  --ok: #15845a; --ok-soft: #e0f4ea; --ng: #cf3838; --ng-soft: #fbe6e6;
+  --warn: #b26a05; --warn-soft: #fbefd9; --info: #5a6b7d; --info-soft: #e8edf3;
+  --log-bg: #0f1822; --log-ink: #d5dde6; --log-dim: #7f8c9a;
+  --shadow: 0 1px 2px rgba(16, 42, 77, .05), 0 10px 28px -18px rgba(16, 42, 77, .28);
+  --sans: "Pretendard", "Segoe UI", "Malgun Gothic", "Apple SD Gothic Neo", system-ui, sans-serif;
+  --mono: "D2Coding", "Cascadia Mono", Consolas, "Malgun Gothic", monospace;
+  --r: 12px; --r-s: 8px;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0b1219; --surface: #141d28; --sunken: #0f1721;
+    --ink: #e6edf4; --muted: #9aa8b6; --faint: #6d7b8a; --line: #243140;
+    --accent: #5aa9f5; --accent-ink: #06121f; --accent-soft: #15304f;
+    --ok: #3fc48a; --ok-soft: #12301f; --ng: #f07070; --ng-soft: #3a1818;
+    --warn: #e8a53c; --warn-soft: #36270c; --info: #9aa8b6; --info-soft: #1c2733;
+    --log-bg: #080d13; --log-ink: #cfd8e1; --log-dim: #6d7b8a;
+    --shadow: 0 1px 2px rgba(0, 0, 0, .3), 0 12px 30px -18px rgba(0, 0, 0, .7);
+    color-scheme: dark;
+  }
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { margin: 0; }
+body { background: var(--bg); color: var(--ink); font: 14px/1.5 var(--sans); }
+button, select, input { font: inherit; color: inherit; }
+h1, h2, h3 { margin: 0; text-wrap: balance; }
+a { color: var(--accent); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* 상단 바 */
+.top { position: sticky; top: 0; z-index: 10; background: var(--surface); border-bottom: 1px solid var(--line); box-shadow: 0 6px 18px -16px rgba(16, 42, 77, .5); }
+.top::before { content: ""; display: block; height: 3px; background: linear-gradient(90deg, var(--brand-1), var(--brand-2) 60%, #7cc4ff); }
+.top .in { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 20px; padding: 10px 24px; max-width: 1560px; margin: 0 auto; }
+.brand { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.brand .mark { flex: none; width: 40px; height: 40px; border-radius: 10px; background: #fff; border: 1px solid var(--line); display: grid; place-items: center; }
+.brand .mark img { width: 30px; height: 30px; display: block; }
+.brand .eyebrow { font-size: 11px; font-weight: 700; letter-spacing: .09em; color: var(--accent); }
+.brand h1 { font-size: 18px; font-weight: 800; letter-spacing: -0.02em; line-height: 1.25; }
+.top .sub { color: var(--muted); font-size: 12.5px; flex: 1 1 260px; min-width: 0; }
+.top .right { margin-left: auto; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+
+.pill { display: inline-flex; align-items: center; gap: 6px; padding: 4px 11px; border-radius: 999px; font-size: 12px; font-weight: 600; background: var(--info-soft); color: var(--info); white-space: nowrap; }
+.pill i { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+.pill.ok { background: var(--ok-soft); color: var(--ok); }
+.pill.ng { background: var(--ng-soft); color: var(--ng); }
+.pill.warn { background: var(--warn-soft); color: var(--warn); }
+.pill.run { background: var(--accent-soft); color: var(--accent); }
+.pill.run i { animation: blink 1.1s ease-in-out infinite; }
+@keyframes blink { 50% { opacity: .25; } }
+@media (prefers-reduced-motion: reduce) { .pill.run i { animation: none; } }
+
+.wrap { display: grid; grid-template-columns: 400px minmax(0, 1fr); gap: 20px; padding: 22px 24px 48px; max-width: 1560px; margin: 0 auto; }
+@media (max-width: 1040px) { .wrap { grid-template-columns: minmax(0, 1fr); padding: 16px; } .top .in { padding: 10px 16px; } .top .sub { display: none; } }
+.col { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
+/* 좌우 열의 아래쪽 끝을 맞춘다: 각 열의 마지막 카드가 남는 높이를 채운다 */
+.wrap > .col > .card:last-child { flex: 1 1 auto; display: flex; flex-direction: column; }
+.wrap > .col > .card:last-child > .tablewrap { flex: 1 1 auto; display: flex; flex-direction: column; }
+.wrap > .col > .card:last-child > .tablewrap > .pager { margin-top: auto; }
+
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); min-width: 0; box-shadow: var(--shadow); }
+.card > header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 13px 16px; border-bottom: 1px solid var(--line); }
+.card > header h2 { font-size: 15px; font-weight: 700; letter-spacing: -0.01em; }
+.card > header .meta { color: var(--muted); font-size: 12px; }
+.card > header .grow { margin-left: auto; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.ico { flex: none; width: 30px; height: 30px; border-radius: 9px; display: grid; place-items: center; background: var(--accent-soft); color: var(--accent); }
+.ico svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+.body { padding: 16px; display: flex; flex-direction: column; gap: 14px; }
+
+.field { display: flex; flex-direction: column; gap: 6px; }
+.field > label, .field > .lbl { font-size: 12px; font-weight: 700; color: var(--muted); }
+.seg { display: flex; flex-wrap: wrap; gap: 3px; padding: 3px; border-radius: 10px; background: var(--sunken); border: 1px solid var(--line); }
+.seg label { flex: 1 1 auto; position: relative; }
+.seg input { position: absolute; opacity: 0; inset: 0; cursor: pointer; }
+.seg span { display: block; text-align: center; padding: 6px 10px; border-radius: 7px; font-size: 13px; font-weight: 600; color: var(--muted); cursor: pointer; transition: background .12s, color .12s; }
+.seg label:hover span { color: var(--ink); }
+.seg input:checked + span { background: linear-gradient(135deg, var(--brand-1), var(--brand-2)); color: #fff; box-shadow: 0 2px 6px -2px rgba(13, 78, 166, .6); }
+.seg input:disabled + span { opacity: .4; cursor: not-allowed; }
+.seg input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 1px; }
+select, .inp { padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--r-s); background: var(--surface); width: 100%; min-width: 0; }
+select:hover, .inp:hover { border-color: var(--faint); }
+.check { display: flex; gap: 8px; align-items: flex-start; font-size: 13px; }
+.check input { margin-top: 3px; accent-color: var(--accent); }
+.check small { display: block; color: var(--muted); font-size: 12px; }
+.row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+
+/* 대상 환경 요약 */
+.target { display: flex; align-items: center; gap: 10px; padding: 9px 10px 9px 12px; border-radius: var(--r-s); background: var(--sunken); border: 1px solid var(--line); min-width: 0; }
+.target .t { flex: 1 1 auto; min-width: 0; }
+.target .t-url { font: 600 12.5px var(--mono); overflow-wrap: anywhere; }
+.target .t-sub { color: var(--muted); font-size: 12px; }
+.target .t-sub b { color: var(--ink); font-weight: 600; }
+.badge { display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: 4px; font: 700 11px var(--sans); background: var(--warn-soft); color: var(--warn); vertical-align: 1px; }
+
+.radio-list { display: flex; flex-direction: column; gap: 6px; }
+.radio-list label { display: flex; gap: 10px; align-items: flex-start; padding: 9px 11px; border: 1px solid var(--line); border-radius: var(--r-s); cursor: pointer; transition: border-color .12s, background .12s; }
+.radio-list label:hover { border-color: var(--faint); }
+.radio-list input { margin-top: 3px; accent-color: var(--accent); }
+.radio-list label:has(input:checked) { border-color: var(--accent); background: var(--accent-soft); }
+.radio-list b { display: block; font-size: 13px; }
+.radio-list small { color: var(--muted); font-size: 12px; }
+
+.cmd { font: 12px/1.5 var(--mono); background: var(--sunken); border: 1px dashed var(--line); border-radius: var(--r-s); padding: 8px 10px; color: var(--muted); overflow-wrap: anywhere; }
+.notice { font-size: 12.5px; padding: 8px 10px; border-radius: var(--r-s); background: var(--warn-soft); color: var(--warn); }
+.notice.ng { background: var(--ng-soft); color: var(--ng); }
+.notice.info { background: var(--accent-soft); color: var(--accent); }
+
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 7px 14px; border-radius: var(--r-s); border: 1px solid var(--line); background: var(--surface); font-weight: 600; font-size: 13px; cursor: pointer; text-decoration: none; color: var(--ink); white-space: nowrap; transition: border-color .12s, color .12s, filter .12s, transform .05s; }
+.btn:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
+.btn:active:not(:disabled) { transform: translateY(1px); }
+.btn.primary { background: linear-gradient(135deg, var(--brand-1), var(--brand-2)); border-color: transparent; color: #fff; padding: 10px 18px; font-size: 14px; font-weight: 700; box-shadow: 0 6px 16px -8px rgba(13, 78, 166, .8); }
+.btn.primary.wide { flex: 1 1 auto; }
+.btn.primary:hover:not(:disabled) { filter: brightness(1.08); color: #fff; }
+.btn.primary svg { width: 15px; height: 15px; fill: currentColor; }
+.btn.danger { border-color: var(--ng); color: var(--ng); }
+.btn.danger:hover:not(:disabled) { background: var(--ng); color: #fff; }
+.btn.small { padding: 4px 10px; font-size: 12px; }
+.btn.ghost { border-color: transparent; background: none; color: var(--muted); }
+.btn:disabled { opacity: .45; cursor: not-allowed; box-shadow: none; }
+.btns { display: flex; flex-wrap: wrap; gap: 8px; }
+.split { border-top: 1px solid var(--line); padding-top: 12px; display: flex; flex-direction: column; gap: 6px; }
+.lbl.sm { font-size: 11.5px; font-weight: 700; color: var(--faint); }
+.purpose { display: flex; flex-direction: column; gap: 1px; padding: 9px 12px; border-radius: var(--r-s); border-left: 3px solid var(--accent); background: var(--accent-soft); }
+.purpose b { font-size: 13.5px; }
+.purpose span { font-size: 12px; color: var(--muted); }
+.flow { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; counter-reset: step; }
+.flow li { counter-increment: step; display: inline-flex; align-items: center; gap: 6px; padding: 4px 9px 4px 5px; border-radius: 999px; background: var(--sunken); border: 1px solid var(--line); font-size: 12px; font-weight: 600; }
+.flow li::before { content: counter(step); width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center; background: var(--accent); color: var(--accent-ink); font-size: 11px; font-weight: 700; }
+.flow li.e2e { border-color: var(--accent); color: var(--accent); }
+.flow li + li { position: relative; margin-left: 10px; }
+.flow li + li::after { content: "→"; position: absolute; left: -14px; color: var(--faint); font-weight: 400; }
+.tag { font-style: normal; font-size: 11px; font-weight: 700; padding: 1px 6px; border-radius: 4px; background: var(--accent-soft); color: var(--accent); margin-left: 4px; white-space: nowrap; border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent); }
+.tag.off { background: var(--info-soft); color: var(--info); border-color: transparent; }
+
+/* 실행 로그 */
+.counters { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 12.5px; font-variant-numeric: tabular-nums; color: var(--muted); }
+.counters b { color: var(--ink); }
+.counters .p b { color: var(--ok); } .counters .f b { color: var(--ng); }
+.prog { padding: 10px 16px 11px; border-bottom: 1px solid var(--line); display: flex; flex-direction: column; gap: 6px; }
+.prog-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; font-size: 12.5px; color: var(--muted); }
+.prog-head span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.prog-head b { flex: none; color: var(--ink); font-size: 13px; font-variant-numeric: tabular-nums; }
+.prog-track { position: relative; height: 8px; border-radius: 4px; background: var(--sunken); border: 1px solid var(--line); overflow: hidden; }
+.prog-track i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .5s ease; }
+.prog.ok .prog-track i { background: var(--ok); } .prog.ng .prog-track i { background: var(--ng); } .prog.off .prog-track i { background: var(--faint); }
+.prog.busy .prog-track::after { content: ""; position: absolute; top: 0; bottom: 0; left: 0; width: 28%; background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--surface) 65%, transparent), transparent); animation: progSlide 1.5s linear infinite; }
+@keyframes progSlide { from { transform: translateX(-100%); } to { transform: translateX(460%); } }
+@media (prefers-reduced-motion: reduce) { .prog.busy .prog-track::after { animation: none; display: none; } .prog-track i { transition: none; } }
+.now { padding: 8px 16px; font-size: 12.5px; color: var(--muted); border-bottom: 1px solid var(--line); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.log { margin: 0; height: 380px; overflow: auto; padding: 14px 16px; background: var(--log-bg); color: var(--log-ink); font: 12px/1.55 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; border-radius: 0 0 var(--r) var(--r); }
+.log .ok { color: #5fd39b; } .log .ng { color: #ff8a8a; } .log .sys { color: #8fb4ff; } .log .dim { color: var(--log-dim); }
+.live { background: #0b1220; border-bottom: 1px solid var(--line); text-align: center; }
+.live img { display: block; width: 100%; height: auto; max-height: 70vh; object-fit: contain; }
+.live .live-msg { padding: 28px 16px; color: #9fb0c6; font-size: 12.5px; }
+.radio-list label { position: relative; }
+.radio-list.compact { gap: 4px; }
+.radio-list.compact label { padding: 6px 11px; }
+.radio-list.compact small { display: block; }
+.tip { display: inline-grid; place-items: center; width: 17px; height: 17px; margin-left: 6px; border-radius: 50%; border: 1px solid var(--line); background: var(--surface); color: var(--muted); font: 700 11px/1 var(--mono); cursor: help; vertical-align: 1px; }
+.tip:hover, .tip:focus { color: var(--accent); border-color: var(--accent); outline: none; }
+.tipbox { display: none; position: absolute; left: 0; right: 0; top: calc(100% - 2px); z-index: 30; padding: 12px 14px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); box-shadow: 0 10px 28px rgba(15, 30, 60, .22); color: var(--ink); font: 400 12.5px/1.6 var(--sans); text-align: left; white-space: normal; cursor: default; }
+.tip:hover .tipbox, .tip:focus .tipbox { display: block; }
+.tipbox b { display: block; margin-bottom: 2px; font-weight: 700; }
+.tipbox ul { margin: 4px 0 8px; padding-left: 18px; }
+.tipbox .how { display: block; color: var(--muted); }
+.tipbox li { margin: 2px 0; }
+.log .empty { color: var(--log-dim); }
+.log .sect { color: #e8eef5; font-weight: 700; }
+
+/* 결과 */
+.results { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 20px; }
+.kv { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 12.5px; color: var(--muted); }
+.kv b { color: var(--ink); font-weight: 600; }
+.nums { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.num { padding: 10px 12px; border-radius: var(--r-s); background: var(--sunken); border: 1px solid var(--line); }
+.num span { display: block; font-size: 11.5px; color: var(--muted); font-weight: 700; }
+.num b { font-size: 24px; font-variant-numeric: tabular-nums; letter-spacing: -0.02em; line-height: 1.25; }
+.num.ok b { color: var(--ok); } .num.ng b { color: var(--ng); } .num.warn b { color: var(--warn); }
+.num.ng { background: var(--ng-soft); border-color: transparent; } .num.warn { background: var(--warn-soft); border-color: transparent; }
+.bar { display: flex; height: 8px; border-radius: 4px; overflow: hidden; background: var(--info-soft); }
+.bar i { display: block; height: 100%; }
+.bar .p { background: var(--ok); } .bar .f { background: var(--ng); } .bar .s { background: var(--faint); }
+.list { display: flex; flex-direction: column; gap: 8px; }
+.item { border: 1px solid var(--line); border-radius: var(--r-s); padding: 8px 10px; font-size: 13px; min-width: 0; }
+.item .head { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; }
+.item .id { font: 600 12px var(--mono); padding: 1px 6px; border-radius: 4px; background: var(--ng-soft); color: var(--ng); }
+.item .why { color: var(--muted); font-size: 12.5px; margin-top: 4px; }
+.item details { margin-top: 6px; }
+.item summary { cursor: pointer; color: var(--muted); font-size: 12px; }
+.item pre { margin: 6px 0 0; font: 11.5px/1.5 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; background: var(--sunken); padding: 8px; border-radius: 4px; max-height: 180px; overflow: auto; }
+.sect { display: grid; grid-template-columns: minmax(0, 1fr) 90px 44px; gap: 4px 10px; align-items: center; font-size: 12.5px; }
+.sect .n { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sect .c { text-align: right; font-variant-numeric: tabular-nums; color: var(--muted); }
+.sect .c.bad { color: var(--ng); font-weight: 700; }
+.risk { font-size: 11.5px; font-weight: 700; padding: 1px 7px; border-radius: 4px; white-space: nowrap; text-align: center; }
+.risk.High { background: var(--ng-soft); color: var(--ng); }
+.risk.Medium { background: var(--warn-soft); color: var(--warn); }
+.risk.Low { background: var(--accent-soft); color: var(--accent); }
+.risk.Informational { background: var(--info-soft); color: var(--info); }
+.alert { display: grid; grid-template-columns: 62px minmax(0, 1fr) auto; gap: 8px; align-items: center; font-size: 12.5px; padding: 5px 0; border-bottom: 1px solid var(--line); }
+.alert:last-child { border-bottom: 0; }
+.alert .c { color: var(--muted); font-variant-numeric: tabular-nums; }
+.scroll { max-height: 300px; overflow: auto; }
+.empty-state { color: var(--muted); font-size: 13px; padding: 4px 0; }
+
+table { width: 100%; border-collapse: collapse; font-size: 13px; }
+th { text-align: left; font-size: 11.5px; font-weight: 700; color: var(--muted); letter-spacing: .02em; padding: 8px 16px; border-bottom: 1px solid var(--line); background: var(--sunken); }
+td { padding: 8px 16px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+tbody tr:hover td { background: var(--sunken); }
+tr:last-child td { border-bottom: 0; }
+td.t { color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+td.f { overflow-wrap: anywhere; }
+.tabs { display: flex; gap: 3px; padding: 3px; border-radius: 9px; background: var(--sunken); border: 1px solid var(--line); }
+.tabs button { padding: 4px 12px; border-radius: 6px; border: 0; background: none; font-weight: 600; font-size: 12.5px; color: var(--muted); cursor: pointer; }
+.tabs button[aria-selected="true"] { background: var(--surface); color: var(--accent); box-shadow: 0 1px 3px rgba(16, 42, 77, .18); }
+.tablewrap { overflow-x: auto; border-radius: 0 0 var(--r) var(--r); }
+.pager { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; padding: 10px 16px; border-top: 1px solid var(--line); }
+.pager .cnt { color: var(--muted); font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.pager .pgs { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.pg { min-width: 30px; height: 30px; padding: 0 8px; border-radius: 7px; border: 1px solid var(--line); background: var(--surface); font-size: 12.5px; font-weight: 600; font-variant-numeric: tabular-nums; cursor: pointer; }
+.pg:hover:not(:disabled):not(.cur) { border-color: var(--accent); color: var(--accent); }
+.pg.cur { background: linear-gradient(135deg, var(--brand-1), var(--brand-2)); border-color: transparent; color: #fff; cursor: default; }
+.pg:disabled { opacity: .4; cursor: not-allowed; }
+.pager .gap { color: var(--faint); padding: 0 2px; }
+.toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: var(--ink); color: var(--bg); padding: 10px 16px; border-radius: var(--r-s); font-size: 13px; max-width: min(560px, 92vw); z-index: 40; box-shadow: var(--shadow); }
+
+/* 테스트 케이스 */
+.card.full { grid-column: 1 / -1; }
+.casebar { display: flex; flex-wrap: wrap; gap: 8px; padding: 12px 16px; align-items: center; }
+.casebar .inp { flex: 2 1 260px; width: auto; }
+.casebar select { flex: 1 1 130px; width: auto; }
+#cases table { table-layout: fixed; }
+#cases th, #cases td { padding: 8px 12px; }
+#cases tr.c { cursor: pointer; }
+#cases tr.c td { vertical-align: top; }
+#cases tr.c.open td { background: var(--accent-soft); border-bottom-color: transparent; }
+#cases .sid { font: 600 12px var(--mono); white-space: nowrap; }
+#cases .scr { color: var(--muted); font-size: 12.5px; }
+#cases .chev { display: inline-block; width: 10px; color: var(--faint); transition: transform .12s; }
+#cases tr.open .chev { transform: rotate(90deg); }
+#cases tr.d td { background: var(--sunken); padding: 14px 16px 16px 34px; }
+#cases tr.d:hover td { background: var(--sunken); }
+.cd { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 24px; }
+@media (max-width: 900px) { .cd { grid-template-columns: minmax(0, 1fr); } }
+.cd h4 { margin: 0 0 3px; font-size: 11.5px; color: var(--muted); }
+.cd p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; }
+.cd .w { grid-column: 1 / -1; }
+.chip { display: inline-block; padding: 1px 7px; border-radius: 4px; font-size: 11.5px; font-weight: 700; white-space: nowrap; background: var(--info-soft); color: var(--info); }
+.chip.High, .chip.failed { background: var(--ng-soft); color: var(--ng); }
+.chip.Medium { background: var(--warn-soft); color: var(--warn); }
+.chip.passed { background: var(--ok-soft); color: var(--ok); }
+.chip.TTS, .chip.TTS_CC, .chip.TTSC { background: var(--accent-soft); color: var(--accent); }
+.gd { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 10px 16px; font-size: 13px; }
+.gd dt { font-weight: 700; color: var(--muted); } .gd dd { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+@media (max-width: 600px) { .gd { grid-template-columns: minmax(0, 1fr); gap: 2px 0; } .gd dd { margin-bottom: 10px; } }
+
+/* 대상 환경 설정 창 */
+dialog { width: min(460px, calc(100vw - 32px)); padding: 0; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); color: var(--ink); box-shadow: 0 30px 80px -30px rgba(0, 0, 0, .55); }
+dialog::backdrop { background: rgba(10, 22, 38, .5); }
+dialog header { display: flex; align-items: center; gap: 10px; padding: 14px 18px; border-bottom: 1px solid var(--line); }
+dialog header h2 { font-size: 15.5px; }
+dialog .body { padding: 18px; }
+dialog footer { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; padding: 12px 18px; border-top: 1px solid var(--line); background: var(--sunken); border-radius: 0 0 14px 14px; }
+.hint { color: var(--muted); font-size: 12px; }
+.inline { display: flex; gap: 8px; align-items: center; }
+</style>
+</head>
+<body>
+
+<div class="top"><div class="in">
+  <div class="brand">
+    <span class="mark"><img src="assets/mark.png" alt=""></span>
+    <div>
+      <div class="eyebrow">TACHYON TOTAL SECURITY</div>
+      <h1>품질 점검 콘솔</h1>
+    </div>
+  </div>
+  <div class="sub">관리 콘솔의 E2E 자동화 테스트와 취약점 점검을 실행하고 결과를 확인합니다</div>
+  <div class="right">
+    <span class="pill" id="zapPill" title="ZAP 데몬(localhost:8090) 상태"><i></i>ZAP 확인 중</span>
+    <span class="pill" id="jobPill"><i></i>대기 중</span>
+    <button class="btn danger small" id="stopBtn" hidden>실행 중지</button>
+    <button class="btn small" id="logoutBtn" hidden>로그아웃</button>
+  </div>
+</div></div>
+
+<div class="wrap">
+  <!-- 왼쪽: 실행 -->
+  <div class="col">
+    <section class="card">
+      <header><span class="ico"><svg viewBox="0 0 24 24"><path d="M9 11l3 3 8-8"/><path d="M20 12v6a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h9"/></svg></span>
+        <h2>E2E 자동화 테스트</h2><span class="meta">Cypress · 약 25~40분</span></header>
+      <div class="body">
+        <div class="purpose"><b>기능이 정상 동작하는지 확인합니다.</b><span>결과물: 테스트 결과 보고서 (성공 · 실패)</span></div>
+        <div class="field"><span class="lbl">모드 (대상 환경)</span><div class="seg" id="e2eMode"></div>
+          <div class="target" id="e2eTarget"></div></div>
+        <div class="field"><span class="lbl">표시 언어</span><div class="seg" id="e2eLang"></div></div>
+        <div class="row2">
+          <div class="field"><label for="e2eBrowser">브라우저</label>
+            <select id="e2eBrowser"></select></div>
+          <div class="field"><label for="e2eBrowserVer">버전</label>
+            <select id="e2eBrowserVer"></select></div>
+        </div>
+        <label class="check"><input type="checkbox" id="e2eVideo"><span>실행 영상 녹화<small>끝난 뒤 어느 PC에서든 "실행 영상"으로 재생 · 창을 띄우지 않아도 녹화됨 · 다음 실행 때 지워짐</small></span></label>
+        <label class="check"><input type="checkbox" id="e2eFailOnErr"><span>감지된 HTTP/JS 오류도 실패로 처리<small>기본은 기록만 하고 통과</small></span></label>
+        <div class="cmd" id="e2eCmd"></div>
+        <div class="btns"><button class="btn primary wide run" id="e2eRun"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>E2E 테스트 실행</button></div>
+        <div class="split"><span class="lbl sm">끝난 테스트 결과로</span><div class="btns">
+          <button class="btn small run" data-action="report">보고서 다시 만들기</button>
+          <button class="btn small run" data-action="triage">실패 1차 분류</button>
+          <button class="btn small run" id="notifyBtn">Teams 로 보내기</button>
+        </div></div>
+      </div>
+    </section>
+
+    <section class="card">
+      <header><span class="ico"><svg viewBox="0 0 24 24"><path d="M12 3l7 3v5c0 4.5-3 8.3-7 10-4-1.700-7-5.500-7-10V6z"/><path d="M9 12l2 2 4-4"/></svg></span>
+        <h2>취약점 점검</h2><span class="meta">OWASP ZAP · Docker 필요</span></header>
+      <div class="body">
+        <div class="purpose"><b>보안 취약점을 찾습니다.</b><span>결과물: 취약점 점검 보고서 (높음 · 중간 · 낮음)</span></div>
+        <ol class="flow" id="zapFlow"></ol>
+        <div class="notice info" id="zapIncl">E2E 테스트가 이 안에서 함께 실행됩니다. 위의 "E2E 테스트 실행"을 먼저 누를 필요가 없습니다.</div>
+        <div class="field"><span class="lbl">점검 종류</span>
+          <div class="radio-list" id="zapScan">
+            <label><input type="radio" name="zapScan" value="passive" checked><span><b>Passive 점검 <em class="tag">E2E 테스트 포함</em><span class="tip" tabindex="0" aria-label="Passive 점검이 검사하는 항목">i<span class="tipbox" role="tooltip">
+<b>Passive 점검이 보는 것</b>
+<span class="how">E2E 테스트가 주고받는 요청·응답을 지켜보기만 합니다. 서버에 추가 요청을 보내지 않습니다.</span>
+<ul>
+<li>보안 헤더 누락 — CSP, X-Frame-Options(클릭재킹), HSTS, X-Content-Type-Options</li>
+<li>쿠키 설정 — Secure · HttpOnly · SameSite 누락</li>
+<li>정보 노출 — 서버·프레임워크 버전, 오류 메시지, 디버그 정보, 의심스러운 주석</li>
+<li>민감 정보 노출 — URL·응답에 담긴 개인정보, 토큰, 내부 IP</li>
+<li>CSRF 토큰 없는 폼, 캐시 설정 미흡, HTTPS 페이지의 HTTP 리소스</li>
+<li>알려진 취약점이 있는 JavaScript 라이브러리</li>
+</ul>
+<span class="how">설정·노출 문제를 찾는 점검입니다. 실제로 공격이 통하는지는 확인하지 않습니다.</span>
+</span></span></b><small>테스트를 돌리면서 오가는 통신을 지켜보며 분석. 안전하며 운영 환경도 가능</small></span></label>
+            <label><input type="radio" name="zapScan" value="active"><span><b>Passive + Active 점검 <em class="tag">E2E 테스트 포함</em><span class="tip" tabindex="0" aria-label="Active 점검이 검사하는 항목">i<span class="tipbox" role="tooltip">
+<b>Active 점검이 추가로 보는 것</b>
+<span class="how">Passive 로 수집한 주소·입력값에 공격용 값을 넣어 직접 요청을 보내고, 응답으로 취약 여부를 판단합니다.</span>
+<ul>
+<li>SQL 인젝션</li>
+<li>크로스 사이트 스크립팅(XSS) — 반사형 · 저장형 · DOM</li>
+<li>경로 조작(Path Traversal), 원격 파일 포함</li>
+<li>OS 명령 인젝션, 서버 측 코드·템플릿 인젝션</li>
+<li>XXE, CRLF 인젝션, 외부 사이트로의 리다이렉트</li>
+<li>디렉터리 목록 노출, 숨은 파일·백업 파일 접근</li>
+</ul>
+<span class="how">검사 범위와 강도는 아래 "Active 정책"에 따라 달라집니다. 실제 데이터가 만들어지거나 바뀔 수 있어 스테이징과 사내 테스트 서버(TTS · TTS_CC)에서만 실행합니다.</span>
+</span></span></b><small>Passive 뒤에 공격 요청을 직접 보내 점검. TTSC 운영 불가, 데이터 오염·부하 있음</small></span></label>
+            <label><input type="radio" name="zapScan" value="reportOnly"><span><b>보고서만 다시 만들기 <em class="tag off">테스트 안 함</em></b><small>이미 수집된 ZAP 기록으로 보고서만 다시 생성</small></span></label>
+          </div>
+        </div>
+        <div class="field"><span class="lbl">대상</span><div class="seg" id="zapMode"></div>
+          <div class="target" id="zapTarget"></div></div>
+        <div id="zapRunOpts" class="col" style="gap:14px">
+          <div class="field"><span class="lbl">표시 언어</span><div class="seg" id="zapLang"></div></div>
+          <label class="check"><input type="checkbox" id="zapVideo"><span>실행 영상 녹화<small>점검 중 도는 E2E 테스트 화면을 녹화 · 끝난 뒤 "실행 영상"으로 재생 · 다음 실행 때 지워짐</small></span></label>
+          <label class="check"><input type="checkbox" id="zapFresh"><span>ZAP 세션 초기화 후 실행<small>컨테이너를 새로 만들어 이전 점검 기록을 비움</small></span></label>
+        </div>
+        <div id="zapActiveOpts" class="col" style="gap:14px" hidden>
+          <div class="field"><span class="lbl">Active 정책</span>
+          <div class="radio-list compact" id="zapPolicy">
+            <label><input type="radio" name="zapPolicy" value="Dev CICD"><span><b>Dev CICD <em class="tag off">13개 규칙</em><span class="tip" tabindex="0" aria-label="Dev CICD 정책이 검사하는 항목">i<span class="tipbox" role="tooltip"><b>Dev CICD — 13개 규칙</b><span class="how">개발 중 자주 돌리는 용도. 가장 빨리 끝납니다.</span><ul><li>SQL 인젝션, 반사형 XSS, OS 명령 인젝션, 원격 코드 실행(React2Shell), XXE, XPath·XSLT 인젝션, 서버 측 템플릿 인젝션, 외부 리다이렉트, SOAP 인젝션</li></ul><span class="how">저장형·DOM XSS, 경로 조작, 시간 지연 방식 SQL 인젝션은 검사하지 않습니다.</span></span></span></b><small>가장 빠름 · 치명적인 인젝션만</small></span></label>
+            <label><input type="radio" name="zapPolicy" value="Dev Standard"><span><b>Dev Standard <em class="tag off">16개 규칙</em><span class="tip" tabindex="0" aria-label="Dev Standard 정책이 검사하는 항목">i<span class="tipbox" role="tooltip"><b>Dev Standard — 16개 규칙</b><span class="how">Dev CICD 에 아래를 더합니다.</span><ul><li>경로 조작(Path Traversal)</li><li>원격 파일 포함</li><li>서버 측 인클루드(SSI)</li></ul></span></span></b><small>Dev CICD + 파일 접근 계열</small></span></label>
+            <label><input type="radio" name="zapPolicy" value="QA CICD"><span><b>QA CICD <em class="tag off">17개 규칙</em><span class="tip" tabindex="0" aria-label="QA CICD 정책이 검사하는 항목">i<span class="tipbox" role="tooltip"><b>QA CICD — 17개 규칙</b><span class="how">Dev CICD 에 아래를 더합니다. 경로 조작·원격 파일 포함은 빠집니다.</span><ul><li>서버 측 인클루드(SSI)</li><li>디렉터리 목록 노출</li><li>XML 엔티티 폭탄(Billion Laughs)</li><li>POST 전용 기능이 GET 으로도 되는지</li></ul></span></span></b><small>Dev CICD + 설정·서비스 거부 점검</small></span></label>
+            <label><input type="radio" name="zapPolicy" value="QA Standard" checked><span><b>QA Standard <em class="tag off">29개 규칙</em><span class="tip" tabindex="0" aria-label="QA Standard 정책이 검사하는 항목">i<span class="tipbox" role="tooltip"><b>QA Standard — 29개 규칙 (기본값)</b><span class="how">정기 QA 점검용. Dev Standard 와 QA CICD 항목을 모두 포함하고 아래를 더합니다.</span><ul><li>저장형 XSS, DOM 기반 XSS</li><li>시간 지연 방식 SQL 인젝션 — MySQL · PostgreSQL · Oracle · MsSQL · HSQLDB</li><li>서버 측 코드 인젝션</li></ul><span class="how">시간 지연 방식 규칙 때문에 CICD 정책보다 훨씬 오래 걸립니다.</span></span></span></b><small>QA 기본 · XSS·SQL 인젝션을 깊게</small></span></label>
+            <label><input type="radio" name="zapPolicy" value="Dev Full"><span><b>Dev Full <em class="tag off">29개 규칙</em><span class="tip" tabindex="0" aria-label="Dev Full 정책이 검사하는 항목">i<span class="tipbox" role="tooltip"><b>Dev Full — 29개 규칙</b><span class="how">QA Standard 와 규칙 수가 같고 3개만 다릅니다.</span><ul><li>추가: 블라인드 템플릿 인젝션, CRLF 인젝션, 파라미터 변조</li><li>제외: 디렉터리 목록 노출, XML 엔티티 폭탄, GET for POST</li></ul></span></span></b><small>QA Standard 와 비슷 · 일부 항목만 다름</small></span></label>
+            <label><input type="radio" name="zapPolicy" value="QA Full"><span><b>QA Full <em class="tag off">49개 규칙</em><span class="tip" tabindex="0" aria-label="QA Full 정책이 검사하는 항목">i<span class="tipbox" role="tooltip"><b>QA Full — 49개 규칙</b><span class="how">릴리스 전 정밀 점검용. QA Standard 와 Dev Full 을 모두 포함하고 아래를 더합니다.</span><ul><li>알려진 취약점 — Log4Shell, Spring4Shell, Heartbleed, PHP-CGI(CVE-2012-1823)</li><li>정보 노출 파일 — .env, .htaccess, 숨은 파일, Spring Actuator, ELMAH, Trace.axd, /WEB-INF 소스</li><li>클라우드 메타데이터 노출, 패딩 오라클, 포맷 스트링</li><li>HTTPS 내용이 HTTP 로도 열리는지</li></ul><span class="how">몇 시간 걸릴 수 있습니다.</span></span></span></b><small>거의 전체 · 알려진 취약점(CVE)·정보 노출 포함</small></span></label>
+            <label><input type="radio" name="zapPolicy" value="Pen Test"><span><b>Pen Test <em class="tag off">51개 규칙</em><span class="tip" tabindex="0" aria-label="Pen Test 정책이 검사하는 항목">i<span class="tipbox" role="tooltip"><b>Pen Test — 51개 규칙</b><span class="how">QA Full 에 아래를 더합니다. DOM 기반 XSS 는 빠집니다.</span><ul><li>Shell Shock 원격 코드 실행</li><li>버퍼 오버플로</li><li>User-Agent 를 바꿔 가며 응답 차이 확인</li></ul><span class="how">요청 수가 가장 많은 편이라 서버 부하가 큽니다.</span></span></span></b><small>모의해킹용 · QA Full + 버퍼 오버플로 등</small></span></label>
+            <label><input type="radio" name="zapPolicy" value=""><span><b>ZAP Default Policy <em class="tag off">52개 규칙</em><span class="tip" tabindex="0" aria-label="ZAP Default Policy 정책이 검사하는 항목">i<span class="tipbox" role="tooltip"><b>ZAP Default Policy — 52개 규칙 (전체)</b><span class="how">ZAP 에 설치된 Active 규칙을 모두 켭니다. Pen Test 에 DOM 기반 XSS 를 더한 것과 같습니다.</span><span class="how">가장 오래 걸립니다. 범위를 좁힐 이유가 없을 때만 쓰세요.</span></span></span></b><small>ZAP 의 모든 규칙</small></span></label>
+          </div></div>
+          <div class="notice ng">Active 점검은 대상 서버의 데이터를 오염시키고 서버에 부하를 줍니다. 수십 분에서 수 시간 걸릴 수 있습니다. TTS · TTS_CC 는 점검 뒤 E2E 테스트가 실패할 수 있으니 DB 복구를 준비하세요.</div>
+          <label class="check"><input type="checkbox" id="zapAck"><span id="zapAckText">스테이징(TTSC_STG)에 Active 점검을 실행하는 것을 확인했습니다</span></label>
+        </div>
+        <div class="cmd" id="zapCmd"></div>
+        <div class="btns"><button class="btn primary wide run" id="zapRun"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg><span id="zapRunLabel">취약점 점검 실행</span></button></div>
+        <div class="split"><span class="lbl sm">ZAP 관리</span><div class="btns">
+          <button class="btn small run" data-action="zapStatus">진행 상태</button>
+          <button class="btn small run" data-action="zapStopScan">Active 정지</button>
+          <button class="btn small run" id="zapDownBtn">ZAP 컨테이너 종료</button>
+        </div></div>
+      </div>
+    </section>
+  </div>
+
+  <!-- 오른쪽: 로그 · 결과 · 보고서 -->
+  <div class="col">
+    <section class="card">
+      <header>
+        <span class="ico"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9l3 3-3 3M13 15h4"/></svg></span>
+        <h2>실행 로그</h2><span class="meta" id="logMeta">실행한 작업이 없습니다</span>
+        <div class="grow">
+          <div class="counters" id="counters" hidden>
+            <span class="p">성공 <b id="cPass">0</b></span><span class="f">실패 <b id="cFail">0</b></span><span>스킵 <b id="cSkip">0</b></span><span>경과 <b id="cTime">0:00</b></span>
+          </div>
+          <button type="button" class="btn small" id="liveBtn" aria-pressed="false" hidden>실시간 화면</button>
+          <label class="check" style="font-size:12px"><input type="checkbox" id="autoScroll" checked><span>자동 스크롤</span></label>
+        </div>
+      </header>
+      <div class="prog" id="prog" hidden>
+        <div class="prog-head"><span id="progStage"></span><b id="progPct"></b></div>
+        <div class="prog-track" id="progBar" role="progressbar" aria-label="작업 진행률" aria-valuemin="0" aria-valuemax="100"><i id="progFill"></i></div>
+      </div>
+      <div class="now" id="nowLine" hidden></div>
+      <div class="live" id="livePanel" hidden><img id="liveImg" alt="실행 중인 브라우저 화면" hidden><div class="live-msg" id="liveMsg">브라우저 화면을 기다리는 중입니다…</div></div>
+      <pre class="log" id="log" tabindex="0"><span class="empty">왼쪽에서 테스트나 점검을 실행하면 진행 로그가 여기에 표시됩니다.</span></pre>
+    </section>
+
+    <div class="results">
+      <section class="card">
+        <header><span class="ico"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg></span>
+          <h2>최근 E2E 결과</h2><span class="pill" id="e2eVerdict" hidden></span>
+          <div class="grow"><a class="btn small" id="e2eVideoOpen" target="_blank" rel="noopener" hidden>실행 영상</a><a class="btn small" id="e2eOpen" target="_blank" rel="noopener" hidden>보고서 열기</a></div></header>
+        <div class="body" id="e2eBody"><div class="empty-state">아직 실행 결과가 없습니다. 테스트를 한 번 실행하면 요약이 표시됩니다.</div></div>
+      </section>
+      <section class="card">
+        <header><span class="ico"><svg viewBox="0 0 24 24"><path d="M12 9v4M12 17h.01"/><path d="M10.300 3.900L2.500 17.500A2 2 0 0 0 4.200 20.500h15.600a2 2 0 0 0 1.700-3L13.700 3.900a2 2 0 0 0-3.400 0z"/></svg></span>
+          <h2>최근 취약점 점검 결과</h2><span class="pill" id="zapVerdict" hidden></span>
+          <div class="grow"><a class="btn small" id="zapVideoOpen" target="_blank" rel="noopener" hidden>실행 영상</a><a class="btn small" id="zapOpen" target="_blank" rel="noopener" hidden>보고서 열기</a></div></header>
+        <div class="body" id="zapBody"><div class="empty-state">아직 점검 결과가 없습니다. 취약점 점검을 실행하면 위험도별 요약이 표시됩니다.</div></div>
+      </section>
+    </div>
+
+    <section class="card">
+      <header><span class="ico"><svg viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg></span>
+        <h2>보고서</h2>
+        <div class="grow"><div class="tabs" role="tablist">
+          <button role="tab" id="tabE2e" aria-selected="true">E2E 테스트</button>
+          <button role="tab" id="tabZap" aria-selected="false">취약점 점검</button>
+        </div></div></header>
+      <div class="tablewrap" id="reports"></div>
+    </section>
+  </div>
+
+  <!-- 아래: 테스트 케이스 (전체 폭) -->
+  <section class="card full" id="casesCard">
+    <header><span class="ico"><svg viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11"/><path d="M4 6l1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2"/></svg></span>
+      <h2>테스트 케이스</h2><span class="meta" id="casesMeta">불러오는 중</span>
+      <div class="grow"><button type="button" class="btn small" id="casesGuideBtn">실행 안내</button><a class="btn small" href="files/cases.xlsx">Excel 받기</a></div></header>
+    <div class="notice" id="casesSync" hidden style="margin:12px 16px 0"></div>
+    <div class="casebar">
+      <input class="inp" id="caseQ" type="search" placeholder="스펙 ID · 화면 · 시나리오 · 단계 검색" aria-label="테스트 케이스 검색">
+      <select id="caseCat" aria-label="분류"></select>
+      <select id="casePri" aria-label="우선순위"></select>
+      <select id="caseMode" aria-label="실행 모드"><option value="">모드 전체</option><option value="common">공통</option><option value="TTS">TTS 전용</option><option value="TTSC">TTSC 전용</option><option value="TTS_CC">TTS_CC 전용</option></select>
+      <select id="caseRes" aria-label="최근 결과"><option value="">최근 결과 전체</option><option value="passed">성공</option><option value="failed">실패</option><option value="skipped">스킵</option><option value="none">실행 안 됨</option></select>
+      <button type="button" class="btn small ghost" id="caseReset">초기화</button>
+    </div>
+    <div class="tablewrap" id="cases"></div>
+  </section>
+</div>
+
+<dialog id="guideDlg" aria-labelledby="gdTitle" style="width:min(760px,calc(100vw - 32px))">
+  <header><h2 id="gdTitle">실행 안내</h2></header>
+  <div class="body" id="guideBody" style="max-height:60vh;overflow:auto"></div>
+  <footer><button type="button" class="btn" id="guideClose">닫기</button></footer>
+</dialog>
+
+<dialog id="targetDlg" aria-labelledby="tdTitle">
+  <form method="dialog" id="tdForm">
+    <header><span class="ico"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg></span>
+      <h2 id="tdTitle">대상 환경 설정</h2><span class="pill" id="tdMode"></span></header>
+    <div class="body">
+      <div class="field"><label for="tdUrl">대상 URL</label>
+        <div class="inline"><input class="inp" id="tdUrl" type="url" inputmode="url" spellcheck="false" autocomplete="off" placeholder="https://호스트">
+          <button type="button" class="btn small" id="tdUrlReset">기본값</button></div>
+        <span class="hint" id="tdUrlHint"></span></div>
+      <div class="row2">
+        <div class="field"><label for="tdId">관리자 아이디</label>
+          <input class="inp" id="tdId" type="text" spellcheck="false" autocomplete="off" placeholder="비우면 기본 계정"></div>
+        <div class="field"><label for="tdPw">관리자 비밀번호</label>
+          <input class="inp" id="tdPw" type="password" autocomplete="new-password"></div>
+      </div>
+      <label class="check" id="tdClearRow" hidden><input type="checkbox" id="tdClear"><span>저장된 비밀번호를 지우고 기본 비밀번호 사용</span></label>
+      <div class="notice info">이 모드로 실행하는 E2E 테스트와 취약점 점검에 함께 적용됩니다. 비밀번호는 콘솔을 띄운 PC 에만 저장되며 화면에 다시 표시되지 않습니다.</div>
+      <div class="notice ng" id="tdErr" role="alert" hidden></div>
+    </div>
+    <footer>
+      <button type="button" class="btn ghost" id="tdCancel">취소</button>
+      <button type="submit" class="btn primary" id="tdSave" style="padding:8px 18px;font-size:13px">저장</button>
+    </footer>
+  </form>
+</dialog>
+
+<div class="toast" id="toast" hidden></div>
+
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const pad = (n) => String(n).padStart(2, '0');
+  const fmtTime = (ms) => { const d = new Date(ms); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`; };
+  const fmtDur = (ms) => { const s = Math.max(0, Math.floor(ms / 1000)); const h = Math.floor(s / 3600); const m = Math.floor((s % 3600) / 60); return h ? `${h}:${pad(m)}:${pad(s % 60)}` : `${m}:${pad(s % 60)}`; };
+  const store = { get(k, fb) { try { const v = localStorage.getItem('qc.' + k); return v === null ? fb : JSON.parse(v); } catch (e) { return fb; } }, set(k, v) { try { localStorage.setItem('qc.' + k, JSON.stringify(v)); } catch (e) { /* 저장 불가 환경 */ } } };
+
+  let state = null;       // /api/state 응답
+  let logJobId = 0;       // 로그 영역에 그려진 작업
+  let logNext = 0;
+  let reportTab = 'e2e';
+  const MIN_ROWS = 8;      // 한 페이지 최소 행 수
+  let PAGE_SIZE = MIN_ROWS; // 카드에 남는 높이가 있으면 그만큼 늘린다 (fitReports)
+  const reportPage = { e2e: 1, zap: 1 };
+  let toastTimer = 0;
+
+  const toast = (msg) => { const t = $('toast'); t.textContent = msg; t.hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.hidden = true; }, 4500); };
+
+  const api = async (path, body) => {
+    const res = await fetch(path, body ? { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Console': '1' }, body: JSON.stringify(body) } : undefined);
+    const data = await res.json().catch(() => ({}));
+    if (res.status === 401 && path !== 'api/logout') { location.reload(); throw new Error('로그인이 필요합니다'); }
+    if (!res.ok) throw new Error(data.error || `요청 실패 (${res.status})`);
+    return data;
+  };
+
+  // ── 폼 ───────────────────────────────────────────────────────────
+  const seg = (el, name, values, selected) => {
+    el.innerHTML = values.map((v) => `<label><input type="radio" name="${name}" value="${esc(v)}"${v === selected ? ' checked' : ''}><span>${esc(v)}</span></label>`).join('');
+  };
+  const segVal = (name) => (document.querySelector(`input[name="${name}"]:checked`) || {}).value;
+  // 브라우저 → 버전 2단 선택. 값(id)은 서버가 준 목록에서만 고른다
+  let browsersKey = '';
+  const browserOf = (id) => (state.options.browsers.find((g) => g.versions.some((v) => v.id === id)) || state.options.browsers[0]);
+  const fillVersions = (keep) => {
+    const g = state.options.browsers.find((x) => x.name === $('e2eBrowser').value) || state.options.browsers[0];
+    $('e2eBrowserVer').innerHTML = g.versions.map((v) => `<option value="${esc(v.id)}">${esc(v.version || (g.name === 'electron' ? '내장 버전' : '설치된 버전'))}${v.note ? ` (${esc(v.note)})` : ''}</option>`).join('');
+    if (keep && g.versions.some((v) => v.id === keep)) $('e2eBrowserVer').value = keep;
+    $('e2eBrowserVer').disabled = g.versions.length < 2;
+  };
+  const fillBrowsers = (keep) => {
+    browsersKey = JSON.stringify(state.options.browsers);
+    $('e2eBrowser').innerHTML = state.options.browsers.map((g) => `<option value="${esc(g.name)}">${esc(g.label)}${g.name === 'electron' ? ' (기본)' : ''}</option>`).join('');
+    $('e2eBrowser').value = browserOf(keep).name;
+    fillVersions(keep);
+  };
+
+  const buildForms = () => {
+    const o = state.options; const d = state.defaults;
+    seg($('e2eMode'), 'e2eMode', o.modes, store.get('e2eMode', d.mode));
+    seg($('e2eLang'), 'e2eLang', o.langs, store.get('e2eLang', d.lang));
+    fillBrowsers(store.get('e2eBrowser', 'electron'));
+    $('e2eVideo').checked = store.get('e2eVideo', false);
+    $('zapVideo').checked = store.get('zapVideo', false);
+    seg($('zapMode'), 'zapMode', o.modes, store.get('zapMode', 'TTSC_STG'));
+    seg($('zapLang'), 'zapLang', o.langs, store.get('zapLang', d.lang));
+    syncForms();
+  };
+
+  const e2eReq = () => ({ action: 'e2e', mode: segVal('e2eMode'), lang: segVal('e2eLang'), browser: $('e2eBrowserVer').value || 'electron', video: $('e2eVideo').checked, failOnDetectedErrors: $('e2eFailOnErr').checked });
+  const zapReq = () => {
+    const scan = segVal('zapScan');
+    const req = { action: 'zap', scan, mode: segVal('zapMode') };
+    if (scan !== 'reportOnly') { req.lang = segVal('zapLang'); req.fresh = $('zapFresh').checked; req.video = $('zapVideo').checked; }
+    if (scan === 'active') req.policy = segVal('zapPolicy') || '';
+    return req;
+  };
+
+  // 대상 환경 요약 (모드별 URL · 관리자 계정)
+  const targetBox = (el, mode) => {
+    const t = state.targets && state.targets[mode];
+    if (!t) { el.hidden = true; return; }
+    el.hidden = false;
+    el.innerHTML = `<div class="t"><div class="t-url">${esc(t.url)}${t.custom ? '<span class="badge">변경됨</span>' : ''}</div>
+      <div class="t-sub">관리자 <b>${esc(t.adminId || '기본 계정')}</b> · 비밀번호 <b>${t.hasPassword ? '저장됨' : '기본값'}</b></div></div>
+      <button type="button" class="btn small" data-edit-target="${esc(mode)}">수정</button>`;
+  };
+  let targetsKey = '';
+  const renderTargets = () => {
+    targetsKey = JSON.stringify(state.targets || {});
+    targetBox($('e2eTarget'), segVal('e2eMode'));
+    targetBox($('zapTarget'), segVal('zapMode'));
+  };
+
+  let editMode = '';
+  const openTarget = (mode) => {
+    const t = state.targets[mode]; editMode = mode;
+    $('tdMode').textContent = mode;
+    $('tdUrl').value = t.url;
+    $('tdUrlHint').textContent = `기본값: ${t.defaultUrl} · 호스트까지만 적습니다`;
+    $('tdId').value = t.adminId;
+    $('tdPw').value = '';
+    $('tdPw').placeholder = t.hasPassword ? '저장됨 · 바꿀 때만 입력' : '비우면 기본 비밀번호';
+    $('tdClear').checked = false; $('tdClearRow').hidden = !t.hasPassword;
+    $('tdErr').hidden = true;
+    $('targetDlg').showModal();
+  };
+  const saveTarget = async () => {
+    try {
+      const r = await api('api/targets', { mode: editMode, url: $('tdUrl').value, adminId: $('tdId').value, adminPassword: $('tdPw').value, clearPassword: $('tdClear').checked });
+      $('tdPw').value = '';
+      state.targets = r.targets; renderTargets();
+      $('targetDlg').close();
+      toast(`${editMode} 대상 환경 설정을 저장했습니다. 다음 실행부터 적용됩니다.`);
+    } catch (e) { $('tdErr').textContent = e.message; $('tdErr').hidden = false; }
+  };
+
+  const syncForms = () => {
+    renderTargets();
+    const e = e2eReq();
+    $('e2eCmd').textContent = `npm run test:e2e -- mode=${e.mode} lang=${e.lang}${e.browser === 'electron' ? '' : e.browser.includes('@') ? ` --browser "browsers 폴더의 ${e.browser.replace('@', ' ')} 실행 파일 경로"` : ` --browser ${e.browser}`}${e.video ? ' --config=video=true' : ''}${e.failOnDetectedErrors ? ' failOnDetectedErrors=true' : ''}`;
+    ['e2eMode', 'e2eLang'].forEach((k) => store.set(k, segVal(k)));
+    store.set('e2eBrowser', e.browser); store.set('e2eVideo', e.video);
+
+    const scan = segVal('zapScan');
+    const active = scan === 'active';
+    // Active 는 스테이징과 사내 테스트 서버만. TTSC 운영이 골라져 있었으면 스테이징으로 옮긴다
+    const ACTIVE_MODES = ['TTSC_STG', 'TTS', 'TTS_CC'];
+    const modeRadios = [...document.querySelectorAll('input[name="zapMode"]')];
+    modeRadios.forEach((r) => { r.disabled = active && !ACTIVE_MODES.includes(r.value); });
+    if (active && !ACTIVE_MODES.includes(segVal('zapMode'))) modeRadios.forEach((r) => { if (r.value === 'TTSC_STG') r.checked = true; });
+    const ackMode = segVal('zapMode');
+    if (active && $('zapAckText').dataset.mode !== ackMode) {
+      // 대상을 바꾸면 확인란을 다시 체크하게 한다
+      $('zapAckText').dataset.mode = ackMode; $('zapAck').checked = false;
+      $('zapAckText').textContent = `${ackMode === 'TTSC_STG' ? '스테이징(TTSC_STG)' : ackMode}에 Active 점검을 실행하는 것을 확인했습니다`;
+    }
+    $('zapRunOpts').hidden = scan === 'reportOnly';
+    const FLOW = {
+      passive: ['ZAP 켜기', ['E2E 테스트 실행 (통신 수집)'], '분석 · 보고서'],
+      active: ['ZAP 켜기', ['E2E 테스트 실행 (통신 수집)'], '공격 요청 점검', '분석 · 보고서'],
+      reportOnly: ['수집된 기록 읽기', '분석 · 보고서'],
+    };
+    $('zapFlow').innerHTML = FLOW[scan].map((x) => (Array.isArray(x) ? `<li class="e2e">${x[0]}</li>` : `<li>${x}</li>`)).join('');
+    $('zapIncl').hidden = scan === 'reportOnly';
+    $('zapRunLabel').textContent = { passive: 'Passive 점검 실행 (E2E 테스트 포함)', active: 'Active 점검 실행 (E2E 테스트 포함)', reportOnly: '취약점 보고서 다시 만들기' }[scan];
+    $('zapActiveOpts').hidden = !active;
+    const z = zapReq();
+    $('zapCmd').textContent = `scripts\\zap-scan.ps1 -Mode ${z.mode}${scan === 'reportOnly' ? ' -ReportOnly' : `${z.lang ? ` -Lang ${z.lang}` : ''}${z.fresh ? ' -Fresh' : ''}${z.video ? ' -Video' : ''}`}${active ? ` -Active -Policy "${z.policy || 'Default'}"` : ''}`;
+    if (!active) { store.set('zapMode', z.mode); }
+    store.set('zapLang', segVal('zapLang')); store.set('zapVideo', $('zapVideo').checked);
+    syncButtons();
+  };
+
+  const running = () => state && state.job && (state.job.state === 'running' || state.job.state === 'stopping');
+  const syncButtons = () => {
+    const busy = running();
+    document.querySelectorAll('.run').forEach((b) => { b.disabled = busy; });
+    if (!busy && segVal('zapScan') === 'active' && !$('zapAck').checked) $('zapRun').disabled = true;
+    $('stopBtn').hidden = !busy;
+    $('stopBtn').disabled = state && state.job && state.job.state === 'stopping';
+  };
+
+  const run = async (body) => {
+    try {
+      const { job } = await api('api/run', body);
+      state.job = job;
+      resetLog(job);
+      render();
+      poll(true);
+    } catch (e) { toast(e.message); }
+  };
+
+  // 두 번 눌러야 실행되는 버튼 (바깥으로 나가거나 되돌리기 어려운 동작)
+  const confirmBtn = (btn, label, fn) => {
+    let armed = 0;
+    btn.addEventListener('click', () => {
+      if (armed) { clearTimeout(armed); armed = 0; btn.textContent = label; fn(); return; }
+      btn.textContent = '한 번 더 누르면 실행';
+      armed = setTimeout(() => { armed = 0; btn.textContent = label; }, 4000);
+    });
+  };
+
+  // ── 로그 ─────────────────────────────────────────────────────────
+  const lineClass = (l) => {
+    if (l.startsWith('[콘솔]') || l.startsWith('==>')) return 'sys';
+    if (/^\s+[√✓✔]\s/.test(l) || /\bpassing\b/.test(l)) return 'ok';
+    // 실패 줄은 "1) 26-4) 제목" 처럼 순번 뒤에 테스트 ID 가 온다. "24) 정책 > …" 은 섹션 제목이다.
+    if (/^\s+\d+\)\s+(\d+-\d+|"(before|after))/.test(l) || /\bfailing\b|Error:|✖/.test(l)) return 'ng';
+    if (/^\s+\d+\)\s/.test(l)) return 'sect';
+    if (/^\s*[│┌└├─]/.test(l) || !l.trim()) return 'dim';
+    return '';
+  };
+  const resetLog = (job) => { logJobId = job ? job.id : 0; logNext = 0; $('log').innerHTML = ''; };
+  const appendLog = (lines) => {
+    if (!lines.length) return;
+    const el = $('log');
+    const frag = document.createDocumentFragment();
+    lines.forEach((raw) => {
+      // 줄바꿈 없는 아주 긴 한 줄은 그리는 데만 수 초~수 분이 걸려 페이지가 멈춘다 → 앞부분만 보여 준다
+      const l = raw.length > 4000 ? `${raw.slice(0, 4000)} … (${raw.length.toLocaleString()}자 중 앞부분만 표시)` : raw;
+      const s = document.createElement('span'); const c = lineClass(l); if (c) s.className = c; s.textContent = l + '\n'; frag.appendChild(s); });
+    el.appendChild(frag);
+    while (el.childNodes.length > 6000) el.removeChild(el.firstChild);
+    if ($('autoScroll').checked) el.scrollTop = el.scrollHeight;
+  };
+  const pullLog = async () => {
+    if (!state || !state.job) return;
+    if (state.job.id !== logJobId) resetLog(state.job);
+    for (let i = 0; i < 6; i += 1) { // 밀린 로그를 한 번에 따라잡는다
+      const r = await api(`api/log?from=${logNext}`);
+      if (r.id !== logJobId) return;
+      appendLog(r.lines); logNext = r.next;
+      if (r.lines.length < 800) break;
+    }
+  };
+
+  // ── 화면 그리기 ──────────────────────────────────────────────────
+  const JOB_STATE = { running: ['run', '실행 중'], stopping: ['warn', '중지 중'], done: ['ok', '완료'], failed: ['ng', '실패로 종료'], stopped: ['warn', '중지됨'] };
+  const renderJob = () => {
+    const j = state.job; const pill = $('jobPill');
+    if (!j) { pill.className = 'pill'; pill.innerHTML = '<i></i>대기 중'; $('logMeta').textContent = '실행한 작업이 없습니다'; $('counters').hidden = true; $('nowLine').hidden = true; $('prog').hidden = true; return; }
+    const [cls, text] = JOB_STATE[j.state] || ['', j.state];
+    pill.className = `pill ${cls}`;
+    const pct = j.progress && j.progress.plan ? j.progress.percent : null;
+    pill.innerHTML = `<i></i>${esc(running() ? `${j.label} ${text}${pct === null ? '' : ` · ${pct}%`}` : `${j.label} · ${text}`)}`;
+    $('logMeta').textContent = `${j.label} · ${fmtTime(j.startedAt)} 시작`;
+    $('counters').hidden = false;
+    const p = j.progress;
+    ['cPass', 'cFail', 'cSkip'].forEach((id, i) => { $(id).textContent = p && p.tests ? [p.passed, p.failed, p.skipped][i] : '–'; });
+    // 진행률 막대 (E2E · 취약점 점검)
+    const pg = $('prog');
+    if (!p || !p.plan) pg.hidden = true;
+    else {
+      pg.hidden = false;
+      const live = running();
+      pg.className = `prog ${j.state === 'done' ? 'ok' : j.state === 'failed' ? 'ng' : live ? (p.busy ? 'busy' : '') : 'off'}`;
+      $('progFill').style.width = `${p.percent}%`;
+      $('progBar').setAttribute('aria-valuenow', String(p.percent));
+      $('progPct').textContent = `${p.percent}%`;
+      const step = p.stageCount > 1 ? `${p.stageIndex}/${p.stageCount} 단계 · ` : '';
+      $('progStage').textContent = live ? `${step}${p.stageLabel}${p.note ? ` · ${p.note}` : ''}`
+        : j.state === 'done' ? '완료' : `${step}${p.stageLabel}${p.note ? ` · ${p.note}` : ''} 에서 ${j.state === 'stopped' ? '중지됨' : '종료됨'}`;
+    }
+    $('cTime').textContent = fmtDur((j.endedAt || Date.now()) - j.startedAt);
+    const now = $('nowLine');
+    if (p && p.current && running()) { now.hidden = false; now.textContent = `방금: ${p.current}`; } else now.hidden = true;
+  };
+
+  // ── 실시간 화면 (실행 중인 브라우저를 약 1초 간격으로 받아 보여 준다) ──
+  let liveOn = store.get('liveOn', false); let liveTimer = 0; let liveBusy = false;
+  const liveCan = () => running() && state.job.live;
+  const liveTick = () => {
+    clearTimeout(liveTimer);
+    if (!liveOn || !liveCan() || document.hidden) { liveBusy = false; return; }
+    liveBusy = true;
+    const probe = new Image();
+    const again = (ms) => { liveBusy = false; liveTimer = setTimeout(liveTick, ms); };
+    probe.onload = () => { const img = $('liveImg'); img.src = probe.src; img.hidden = false; $('liveMsg').hidden = true; again(700); };
+    probe.onerror = () => { if ($('liveImg').hidden) $('liveMsg').hidden = false; again(1500); }; // 아직 화면이 없음(204)
+    probe.src = `api/live.jpg?t=${Date.now()}`;
+  };
+  const renderLive = () => {
+    const can = liveCan(); const btn = $('liveBtn');
+    btn.hidden = !can;
+    btn.setAttribute('aria-pressed', String(liveOn)); btn.classList.toggle('primary', liveOn && can);
+    btn.textContent = liveOn ? '실시간 화면 닫기' : '실시간 화면';
+    const show = can && liveOn;
+    if ($('livePanel').hidden === show) {
+      $('livePanel').hidden = !show;
+      if (!show) { $('liveImg').hidden = true; $('liveImg').removeAttribute('src'); $('liveMsg').hidden = false; }
+    }
+    if (show && !liveBusy) liveTick();
+  };
+  $('liveBtn').addEventListener('click', () => { liveOn = !liveOn; store.set('liveOn', liveOn); renderLive(); });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) renderLive(); });
+
+  const TONE = { ng: 'ng', warn: 'warn', info: '', ok: 'ok' };
+  const renderE2e = () => {
+    const e = state.e2e; const body = $('e2eBody'); const v = $('e2eVerdict'); const open = $('e2eOpen');
+    const latest = (state.reports.e2e || []).find((r) => r.html);
+    open.hidden = !latest; if (latest) open.href = `files/e2e/${encodeURIComponent(latest.html)}`;
+    const vid = state.video; const vo = $('e2eVideoOpen');
+    const zvo = $('zapVideoOpen');
+    vo.hidden = !vid || vid.kind === 'zap'; zvo.hidden = !vid || vid.kind !== 'zap';
+    if (vid) { zvo.href = `files/video/${encodeURIComponent(vid.name)}`; zvo.title = `${fmtTime(vid.mtime)} 녹화 · ${(vid.size / 1048576).toFixed(1)} MB`; }
+    if (vid) { vo.href = `files/video/${encodeURIComponent(vid.name)}`; vo.title = `${fmtTime(vid.mtime)} 녹화 · ${(vid.size / 1048576).toFixed(1)} MB`; }
+    if (!e) { v.hidden = true; return; }
+    if (e.error) { v.hidden = true; body.innerHTML = `<div class="empty-state">결과를 읽지 못했습니다: ${esc(e.error)}</div>`; return; }
+    const { sum, meta } = e; const skipped = sum.pending + sum.skipped;
+    v.hidden = false; v.className = `pill ${sum.failed ? 'ng' : 'ok'}`; v.innerHTML = `<i></i>${sum.failed ? `${sum.failed}건 실패` : '전체 통과'}`;
+    const w = (n) => `${(n / (sum.total || 1)) * 100}%`;
+    const failed = e.failed.map((t) => `
+      <div class="item"><div class="head"><span class="id">${esc(t.id)}</span><span>${esc(t.name.replace(/^\S+\)\s*/, ''))}</span>
+        ${t.triage ? `<span class="pill ${TONE[t.triage.tone] || ''}">${esc(t.triage.label)}</span>` : ''}</div>
+        ${t.triage ? `<div class="why">${esc(t.triage.reason)}${t.triage.location ? ` · ${esc(t.triage.location)}` : ''}</div>` : ''}
+        <details><summary>오류 메시지</summary><pre>${esc(t.error)}</pre></details></div>`).join('');
+    const sects = e.sections.map((s) => { const tot = s.passed + s.failed + s.skipped || 1; return `
+      <span class="n" title="${esc(s.section)}">${esc(s.section)}</span>
+      <span class="bar"><i class="p" style="width:${(s.passed / tot) * 100}%"></i><i class="f" style="width:${(s.failed / tot) * 100}%"></i><i class="s" style="width:${(s.skipped / tot) * 100}%"></i></span>
+      <span class="c${s.failed ? ' bad' : ''}">${s.failed ? `실패 ${s.failed}` : `${s.passed}/${s.passed + s.failed}`}</span>`; }).join('');
+    body.innerHTML = `
+      <div class="kv"><span>모드 <b>${esc(meta.mode)}</b></span><span>언어 <b>${esc(meta.lang)}</b></span><span>브라우저 <b>${esc(meta.browser)}</b></span>
+        <span>종료 <b>${meta.endedAt ? fmtTime(new Date(meta.endedAt).getTime()) : '-'}</b></span><span>소요 <b>${fmtDur(meta.duration || 0)}</b></span></div>
+      <div class="nums"><div class="num"><span>전체</span><b>${sum.total}</b></div><div class="num ok"><span>성공</span><b>${sum.passed}</b></div>
+        <div class="num ${sum.failed ? 'ng' : ''}"><span>실패</span><b>${sum.failed}</b></div><div class="num"><span>스킵</span><b>${skipped}</b></div></div>
+      <div class="bar" title="성공 ${sum.passed} · 실패 ${sum.failed} · 스킵 ${skipped}"><i class="p" style="width:${w(sum.passed)}"></i><i class="f" style="width:${w(sum.failed)}"></i><i class="s" style="width:${w(skipped)}"></i></div>
+      <div class="kv"><span>성공률(실행 기준) <b>${sum.passRate}%</b></span><span>감지된 오류 <b>${e.errorCount}</b>건</span></div>
+      ${e.failed.length ? `<div class="field"><span class="lbl">실패한 테스트</span><div class="list scroll">${failed}</div></div>` : ''}
+      <details><summary style="cursor:pointer;font-size:12.5px;color:var(--muted)">섹션별 결과 (${e.sections.length})</summary><div class="sect" style="margin-top:10px">${sects}</div></details>`;
+  };
+
+  const RISK_KO = { High: '높음', Medium: '중간', Low: '낮음', Informational: '정보' };
+  const renderZap = () => {
+    const z = state.zap; const body = $('zapBody'); const v = $('zapVerdict'); const open = $('zapOpen');
+    const latest = (state.reports.zap || [])[0];
+    open.hidden = !latest; if (latest) open.href = `files/zap/${encodeURIComponent(latest.name)}`;
+    if (!z) { v.hidden = true; return; }
+    if (z.error) { v.hidden = true; body.innerHTML = `<div class="empty-state">결과를 읽지 못했습니다: ${esc(z.error)}</div>`; return; }
+    const s = z.summary;
+    v.hidden = false; v.className = `pill ${s.High ? 'ng' : s.Medium ? 'warn' : 'ok'}`;
+    v.innerHTML = `<i></i>${s.High ? `높음 ${s.High}건` : s.Medium ? `중간 ${s.Medium}건` : '높음·중간 없음'}`;
+    const alerts = z.alerts.map((a) => `<div class="alert"><span class="risk ${esc(a.risk)}">${RISK_KO[a.risk] || esc(a.risk)}</span><span>${esc(a.name)}</span><span class="c">${a.count}곳</span></div>`).join('');
+    body.innerHTML = `
+      <div class="kv"><span>점검 <b>${z.activeScan ? 'Passive + Active' : 'Passive'}</b></span><span>대상 <b>${esc(z.hosts.join(', ') || '-')}</b></span>
+        <span>작성 <b>${z.generatedAt ? fmtTime(new Date(z.generatedAt).getTime()) : '-'}</b></span><span>ZAP <b>${esc(z.zapVersion || '-')}</b></span></div>
+      <div class="nums"><div class="num ${s.High ? 'ng' : ''}"><span>높음</span><b>${s.High}</b></div><div class="num ${s.Medium ? 'warn' : ''}"><span>중간</span><b>${s.Medium}</b></div>
+        <div class="num"><span>낮음</span><b>${s.Low}</b></div><div class="num"><span>정보</span><b>${s.Informational}</b></div></div>
+      <div class="field"><span class="lbl">경보 항목 (${z.alerts.length}) · 숫자는 발견 위치 수</span><div class="scroll">${alerts || '<div class="empty-state">경보 없음</div>'}</div></div>`;
+  };
+
+  const drawReports = () => {
+    const r = state.reports;
+    $('tabE2e').setAttribute('aria-selected', String(reportTab === 'e2e'));
+    $('tabZap').setAttribute('aria-selected', String(reportTab === 'zap'));
+    let rows = [];
+    if (reportTab === 'e2e') {
+      rows = (r.e2e || []).map((x) => `<tr><td class="f">${esc(x.stem)}</td><td class="t">${fmtTime(x.mtime)}</td><td><div class="btns">
+        ${x.html ? `<a class="btn small" target="_blank" rel="noopener" href="files/e2e/${encodeURIComponent(x.html)}">HTML 열기</a>` : ''}
+        ${x.xlsx ? `<a class="btn small" href="files/e2e/${encodeURIComponent(x.xlsx)}">Excel 받기</a>` : ''}</div></td></tr>`);
+    } else {
+      rows = (r.zap || []).map((x) => `<tr><td class="f">${esc(x.name.replace(/\.html$/, ''))}</td><td class="t">${fmtTime(x.mtime)}</td><td><div class="btns">
+        <a class="btn small" target="_blank" rel="noopener" href="files/zap/${encodeURIComponent(x.name)}">보고서 열기</a></div></td></tr>`);
+      if (r.zapRaw) rows.unshift(`<tr><td class="f">zap-report (ZAP 원본 상세, 최신 1건)</td><td class="t">-</td><td><div class="btns"><a class="btn small" target="_blank" rel="noopener" href="files/zap/zap-report.html">원본 열기</a></div></td></tr>`);
+    }
+    if (!rows.length) { $('reports').innerHTML = '<div class="body"><div class="empty-state">아직 만들어진 보고서가 없습니다.</div></div>'; return; }
+    // 페이지 나누기 (탭마다 현재 페이지를 따로 기억한다)
+    const pages = Math.ceil(rows.length / PAGE_SIZE);
+    const cur = Math.min(Math.max(reportPage[reportTab] || 1, 1), pages);
+    reportPage[reportTab] = cur;
+    const from = (cur - 1) * PAGE_SIZE;
+    const nums = [];
+    for (let i = 1; i <= pages; i += 1) {
+      if (i === 1 || i === pages || Math.abs(i - cur) <= 2) nums.push(i);
+      else if (nums[nums.length - 1] !== 0) nums.push(0); // 0 = 생략(…)
+    }
+    const pb = (label, page, o = {}) => `<button type="button" class="pg${o.cur ? ' cur' : ''}" data-page="${page}"${o.off ? ' disabled' : ''}${o.cur ? ' aria-current="page"' : ''}${o.aria ? ` aria-label="${o.aria}"` : ''}>${label}</button>`;
+    const pager = pages > 1 ? `<nav class="pager" aria-label="보고서 페이지">
+        <span class="cnt">전체 ${rows.length}건 중 ${from + 1}–${Math.min(from + PAGE_SIZE, rows.length)}</span>
+        <span class="pgs">${pb('‹', cur - 1, { off: cur === 1, aria: '이전 페이지' })}${nums.map((n) => (n ? pb(n, n, { cur: n === cur }) : '<span class="gap">…</span>')).join('')}${pb('›', cur + 1, { off: cur === pages, aria: '다음 페이지' })}</span></nav>`
+      : `<nav class="pager"><span class="cnt">전체 ${rows.length}건</span></nav>`;
+    $('reports').innerHTML = `<table><thead><tr><th>파일</th><th>작성 시각</th><th>열기</th></tr></thead><tbody>${rows.slice(from, from + PAGE_SIZE).join('')}</tbody></table>${pager}`;
+  };
+
+  // 보고서 카드는 왼쪽 열 높이에 맞춰 늘어난다. 표 아래에 빈 공간이 생기지 않도록
+  // 남는 높이만큼 한 페이지의 행 수를 늘린다. (오른쪽이 더 길면 최소 행 수 그대로)
+  const renderReports = () => {
+    PAGE_SIZE = MIN_ROWS; drawReports();
+    const wrap = $('reports'); const table = wrap.querySelector('table'); const row = wrap.querySelector('tbody tr');
+    if (!table || !row) return;
+    const pager = wrap.querySelector('.pager');
+    const free = wrap.clientHeight - table.offsetHeight - (pager ? pager.offsetHeight : 0);
+    const extra = Math.floor(free / row.offsetHeight);
+    if (extra > 0) { PAGE_SIZE = MIN_ROWS + extra; drawReports(); }
+  };
+  let fitTimer = 0;
+  const refit = () => { clearTimeout(fitTimer); fitTimer = setTimeout(() => { if (state) renderReports(); }, 120); };
+
+
+  // ── 테스트 케이스 ────────────────────────────────────────────────
+  const CASE_PAGE = 15;
+  let caseData = null; let casePage = 1; const caseOpen = new Set();
+  const RES_KO = { passed: '성공', failed: '실패', pending: '스킵', skipped: '스킵' };
+  const caseFiltered = () => {
+    const q = $('caseQ').value.trim().toLowerCase(); const cat = $('caseCat').value; const pri = $('casePri').value; const mode = $('caseMode').value; const res = $('caseRes').value;
+    return caseData.cases.filter((c) => {
+      if (cat && c.category !== cat) return false;
+      if (pri && c.priority !== pri) return false;
+      if (mode && (mode === 'common' ? c.mode : c.mode !== mode)) return false;
+      if (res) {
+        const r = c.result === 'pending' ? 'skipped' : c.result;
+        // 공통 검사(스펙 ID 없음)는 '실행 안 됨'이 아니므로 결과 필터에서는 빠진다
+        if (res === 'none' ? (r || !c.specId) : r !== res) return false;
+      }
+      if (!q) return true;
+      return [c.specId, c.category, c.screen, c.scenario, c.steps, c.expected, c.note, c.specTitle, c.data].some((v) => String(v).toLowerCase().includes(q));
+    });
+  };
+  const renderCases = () => {
+    const el = $('cases');
+    if (!caseData) return;
+    if (caseData.error) { $('casesMeta').textContent = ''; el.innerHTML = `<div class="body"><div class="empty-state">${esc(caseData.error)}</div></div>`; return; }
+    const list = caseFiltered();
+    const pages = Math.max(1, Math.ceil(list.length / CASE_PAGE));
+    casePage = Math.min(Math.max(casePage, 1), pages);
+    const from = (casePage - 1) * CASE_PAGE;
+    const run = caseData.run;
+    $('casesMeta').textContent = `전체 ${caseData.cases.length}건 · 스펙과 연결 ${caseData.sync.mapped}/${caseData.sync.specCount} · 엑셀 수정 ${fmtTime(caseData.updatedAt)}${run ? ` · 최근 결과: ${run.mode} ${run.lang}` : ''}`;
+    const s = caseData.sync; const sync = $('casesSync');
+    if (s.specOnly.length || s.xlsxOnly.length) {
+      sync.hidden = false;
+      sync.textContent = `엑셀과 스펙이 어긋나 있습니다. ${s.specOnly.length ? `엑셀에 없는 테스트 ${s.specOnly.length}건 (${s.specOnly.slice(0, 5).join(', ')}${s.specOnly.length > 5 ? ' …' : ''}). ` : ''}${s.xlsxOnly.length ? `스펙에 없는 케이스 ${s.xlsxOnly.length}건 (${s.xlsxOnly.slice(0, 5).join(', ')}${s.xlsxOnly.length > 5 ? ' …' : ''}).` : ''}`;
+    } else sync.hidden = true;
+    if (!list.length) { el.innerHTML = '<div class="body"><div class="empty-state">조건에 맞는 케이스가 없습니다. 검색어나 필터를 바꿔 보세요.</div></div>'; return; }
+    const rows = list.slice(from, from + CASE_PAGE).map((c) => {
+      const open = caseOpen.has(String(c.no));
+      const res = c.result ? `<span class="chip ${c.result === 'pending' ? 'skipped' : esc(c.result)}">${RES_KO[c.result] || esc(c.result)}</span>` : c.specId ? '<span class="scr">-</span>'
+        : '<span class="scr" title="개별 테스트가 아니라 모든 테스트 실행 중에 자동으로 수행되는 공통 검사입니다. 문제가 잡히면 그때 실행 중이던 테스트가 실패로 기록됩니다.">모든 테스트에 포함</span>';
+      const block = (t, v, w) => (v ? `<div${w ? ' class="w"' : ''}><h4>${t}</h4><p>${esc(v)}</p></div>` : '');
+      const detail = open ? `<tr class="d"><td colspan="8"><div class="cd">
+        ${block('사전조건', c.pre)}${block('테스트 데이터', c.data)}${block('테스트 단계', c.steps)}${block('기대 결과', c.expected)}
+        ${block('비고', c.note)}${block('스펙의 테스트 제목', c.specTitle ? `${c.specTitle}  (TTS_TTSC_Auto.cy.js:${c.specLine})` : '')}
+        <div class="w scr">${[c.type, c.auto, c.cycle, c.status, c.owner && `담당 ${c.owner}`].filter(Boolean).map(esc).join(' · ')}</div></div></td></tr>` : '';
+      return `<tr class="c${open ? ' open' : ''}" data-case="${esc(c.no)}" tabindex="0" aria-expanded="${open}">
+        <td class="t"><span class="chev">›</span> ${esc(c.no)}</td><td class="sid">${esc(c.specId || '공통')}</td><td>${esc(c.category)}</td>
+        <td class="scr">${esc(c.screen)}</td><td>${esc(c.scenario)}</td>
+        <td><span class="chip ${esc(c.priority)}">${esc(c.priority)}</span></td>
+        <td>${c.mode ? `<span class="chip ${esc(c.mode)}">${esc(c.mode)} 전용</span>` : '<span class="scr">공통</span>'}</td><td>${res}</td></tr>${detail}`;
+    }).join('');
+    const nums = [];
+    for (let i = 1; i <= pages; i += 1) { if (i === 1 || i === pages || Math.abs(i - casePage) <= 2) nums.push(i); else if (nums[nums.length - 1] !== 0) nums.push(0); }
+    const pb = (label, page, o = {}) => `<button type="button" class="pg${o.cur ? ' cur' : ''}" data-cpage="${page}"${o.off ? ' disabled' : ''}${o.cur ? ' aria-current="page"' : ''}${o.aria ? ` aria-label="${o.aria}"` : ''}>${label}</button>`;
+    const pager = `<nav class="pager" aria-label="테스트 케이스 페이지"><span class="cnt">${list.length === caseData.cases.length ? `전체 ${list.length}건` : `조건에 맞는 ${list.length}건 / 전체 ${caseData.cases.length}건`} 중 ${from + 1}–${Math.min(from + CASE_PAGE, list.length)}</span>
+      ${pages > 1 ? `<span class="pgs">${pb('‹', casePage - 1, { off: casePage === 1, aria: '이전 페이지' })}${nums.map((n) => (n ? pb(n, n, { cur: n === casePage }) : '<span class="gap">…</span>')).join('')}${pb('›', casePage + 1, { off: casePage === pages, aria: '다음 페이지' })}</span>` : ''}</nav>`;
+    el.innerHTML = `<table><colgroup><col style="width:64px"><col style="width:92px"><col style="width:104px"><col style="width:22%"><col><col style="width:84px"><col style="width:96px"><col style="width:84px"></colgroup>
+      <thead><tr><th>No.</th><th>스펙 ID</th><th>분류</th><th>화면/메뉴</th><th>테스트 시나리오</th><th>우선순위</th><th>실행 모드</th><th>최근 결과</th></tr></thead><tbody>${rows}</tbody></table>${pager}`;
+  };
+  let casesKey = '';
+  const loadCases = async () => {
+    try {
+      const d = await api('api/cases');
+      const key = JSON.stringify([d.updatedAt, d.run, d.error, d.cases && d.cases.map((c) => c.result).join('')]);
+      if (key === casesKey) return;
+      const first = !caseData; casesKey = key; caseData = d;
+      if (!d.error && first) {
+        const uniq = (k) => [...new Set(d.cases.map((c) => c[k]).filter(Boolean))];
+        $('caseCat').innerHTML = '<option value="">분류 전체</option>' + uniq('category').map((v) => `<option>${esc(v)}</option>`).join('');
+        $('casePri').innerHTML = '<option value="">우선순위 전체</option>' + uniq('priority').map((v) => `<option>${esc(v)}</option>`).join('');
+      }
+      renderCases();
+    } catch (e) { /* 다음 주기에 다시 */ }
+  };
+  const toggleCase = (tr) => { const no = String(tr.dataset.case); if (caseOpen.has(no)) caseOpen.delete(no); else caseOpen.add(no); renderCases(); };
+  $('cases').addEventListener('click', (ev) => {
+    const pg = ev.target.closest('[data-cpage]');
+    if (pg) { if (!pg.disabled) { casePage = Number(pg.dataset.cpage); renderCases(); $('casesCard').scrollIntoView({ block: 'nearest' }); } return; }
+    const tr = ev.target.closest('tr.c'); if (tr) toggleCase(tr);
+  });
+  $('cases').addEventListener('keydown', (ev) => { if ((ev.key === 'Enter' || ev.key === ' ') && ev.target.matches('tr.c')) { ev.preventDefault(); toggleCase(ev.target); } });
+  ['caseQ', 'caseCat', 'casePri', 'caseMode', 'caseRes'].forEach((id) => $(id).addEventListener('input', () => { casePage = 1; renderCases(); }));
+  $('caseReset').addEventListener('click', () => { ['caseQ', 'caseCat', 'casePri', 'caseMode', 'caseRes'].forEach((id) => { $(id).value = ''; }); casePage = 1; renderCases(); });
+  $('casesGuideBtn').addEventListener('click', () => {
+    if (!caseData || caseData.error) return;
+    $('guideBody').innerHTML = `<dl class="gd">${caseData.guide.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl>`;
+    $('guideDlg').showModal();
+  });
+  $('guideClose').addEventListener('click', () => $('guideDlg').close());
+
+  let lastResultKey = '';
+  const render = () => {
+    renderJob(); renderLive(); syncButtons();
+    $('logoutBtn').hidden = !state.auth;
+    if (JSON.stringify(state.targets || {}) !== targetsKey) renderTargets();
+    if (formsBuilt && JSON.stringify(state.options.browsers) !== browsersKey) { fillBrowsers($('e2eBrowserVer').value); syncForms(); }
+    const key = JSON.stringify([state.e2e, state.zap, state.reports, state.video, reportTab]);
+    if (key !== lastResultKey) { lastResultKey = key; renderE2e(); renderZap(); renderReports(); }
+  };
+
+  // ── 주기 갱신 ────────────────────────────────────────────────────
+  let pollTimer = 0; let formsBuilt = false; let casesAt = 0;
+  const poll = async (now) => {
+    clearTimeout(pollTimer);
+    try {
+      state = await api('api/state');
+      if (!formsBuilt) { buildForms(); formsBuilt = true; }
+      render();
+      if (!caseData || Date.now() - casesAt > (running() ? 15000 : 5000)) { casesAt = Date.now(); loadCases(); }
+      await pullLog();
+    } catch (e) {
+      $('jobPill').className = 'pill ng'; $('jobPill').innerHTML = '<i></i>콘솔 서버 연결 끊김';
+    }
+    pollTimer = setTimeout(poll, running() ? 1500 : 5000);
+  };
+  const pollZap = async () => {
+    try {
+      const z = await api('api/zap-daemon'); const pill = $('zapPill');
+      pill.className = `pill ${z.up ? 'ok' : ''}`;
+      pill.innerHTML = z.up ? `<i></i>ZAP ${esc(z.version)} 실행 중 · 수집 ${z.messages}건` : '<i></i>ZAP 꺼짐';
+    } catch (e) { /* 다음 주기에 다시 */ }
+    setTimeout(pollZap, 10000);
+  };
+  setInterval(() => { if (state && state.job && running()) $('cTime').textContent = fmtDur(Date.now() - state.job.startedAt); }, 1000);
+
+  // ── 이벤트 ───────────────────────────────────────────────────────
+  document.addEventListener('change', (ev) => { if (ev.target.id === 'e2eBrowser') fillVersions(); if (ev.target.closest('.card')) syncForms(); });
+  document.addEventListener('click', (ev) => { const b = ev.target.closest('[data-edit-target]'); if (b) openTarget(b.dataset.editTarget); });
+  $('tdForm').addEventListener('submit', (ev) => { ev.preventDefault(); saveTarget(); });
+  $('tdCancel').addEventListener('click', () => { $('tdPw').value = ''; $('targetDlg').close(); });
+  $('tdUrlReset').addEventListener('click', () => { $('tdUrl').value = state.targets[editMode].defaultUrl; });
+  $('e2eRun').addEventListener('click', () => run(e2eReq()));
+  $('zapRun').addEventListener('click', () => { run(zapReq()); $('zapAck').checked = false; });
+  document.querySelectorAll('[data-action]').forEach((b) => b.addEventListener('click', () => run({ action: b.dataset.action })));
+  confirmBtn($('notifyBtn'), 'Teams 로 보내기', () => run({ action: 'notify' }));
+  confirmBtn($('zapDownBtn'), 'ZAP 컨테이너 종료', () => run({ action: 'zapDown' }));
+  confirmBtn($('stopBtn'), '실행 중지', async () => { try { await api('api/stop', {}); poll(true); } catch (e) { toast(e.message); } });
+  $('logoutBtn').addEventListener('click', async () => { try { await api('api/logout', {}); } catch (e) { /* 무시 */ } location.reload(); });
+  window.addEventListener('resize', refit);
+  if (window.ResizeObserver) new ResizeObserver(refit).observe(document.querySelector('.wrap > .col'));
+  $('reports').addEventListener('click', (ev) => { const b = ev.target.closest('[data-page]'); if (!b || b.disabled) return; reportPage[reportTab] = Number(b.dataset.page); renderReports(); });
+  $('tabE2e').addEventListener('click', () => { reportTab = 'e2e'; render(); });
+  $('tabZap').addEventListener('click', () => { reportTab = 'zap'; render(); });
+
+  poll(true); pollZap();
+})();
+</script>
+</body>
+</html>
