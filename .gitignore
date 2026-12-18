@@ -10,5 +10,10 @@ node_modules/
 /scripts/teams.config.json
 /scripts/console.config.json
 /scripts/console.targets.json
+# Claude API 키 (인증 문서 본문 검토 — 커밋 금지)
+/scripts/claude.config.json
 # 품질 점검 콘솔에서 고를 추가 브라우저 버전 (npx @puppeteer/browsers install … --path browsers)
 /browsers/
+
+# 인증 문서 원본 (콘솔에서 올린 CC · GS 문서 — 커밋 금지)
+/docs/cert/

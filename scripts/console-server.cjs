@@ -23,7 +23,7 @@
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
-const { spawn, execFile } = require('child_process');
+const { spawn, execFile, execFileSync } = require('child_process');
 
 const ROOT = path.resolve(__dirname, '..');
 const argv = process.argv.slice(2);
@@ -58,6 +58,16 @@ const RESULTS_DIR = path.join(ROOT, 'cypress', 'results');
 const REPORT_DIR = path.join(RESULTS_DIR, 'report');
 const VIDEO_DIR = path.join(ROOT, 'cypress', 'videos');
 const PAGE = path.join(__dirname, 'console', 'index.html');
+// 인증 문서 (CC · GS): 올린 문서 / 화면 스캔 / 검토 · 수정본 · 초안
+const CERT_DOC_DIR = path.join(ROOT, 'docs', 'cert');
+const CERT_SCAN_DIR = path.join(RESULTS_DIR, 'doc-scan');
+const CERT_OUT_DIR = path.join(RESULTS_DIR, 'cert-doc');
+const CERT_SCRIPT = path.join('scripts', 'cert-doc.cjs');
+const CERT_AI_SCRIPT = path.join('scripts', 'cert-ai.cjs');
+const certAi = require('./cert-ai.cjs'); // aiStatus(키 설정 여부만) · SUMMARY_NAME
+const certReq = require('./cert-requests.cjs'); // 수정 요청 목록 (받아 두기만 한다 · 처리는 Claude 데스크톱 앱에서)
+const CERT_TYPES = ['cc', 'gs'];
+const CERT_UPLOAD_MAX = 300 * 1024 * 1024;
 
 const MODES = ['TTS', 'TTS_CC', 'TTSC', 'TTSC_STG'];
 // Active Scan(공격 요청)을 허용하는 대상. TTSC 운영은 넣지 않는다.
@@ -313,8 +323,8 @@ const startJob = ({ kind, label, cmd, args, env = {}, trackTests = false, live =
     id: jobSeq, kind, label, command: `${path.basename(cmd)} ${args.join(' ')}`,
     startedAt: Date.now(), endedAt: null, exitCode: null, state: 'running',
     lines: [], base: 0, partial: '', live: Boolean(live && livePort),
-    mode, video: Boolean(video),
-    progress: (trackTests || plan) ? {
+    mode, video: Boolean(video), plan,
+    progress: (trackTests || (plan && !plan.startsWith('cert'))) ? {
       tests: trackTests, passed: 0, failed: 0, skipped: 0, current: '', summaryStarted: false,
       plan, stage: plan === 'e2e' ? 'e2e' : plan === 'reportOnly' ? 'report' : 'prep', scanPct: 0,
       total: trackTests && plan ? expectedTotal(mode) : 0,
@@ -368,6 +378,10 @@ function finish(j, code) {
   history.unshift({ id: j.id, kind: j.kind, label: j.label, startedAt: j.startedAt, endedAt: j.endedAt, state: j.state, exitCode: j.exitCode });
   history.splice(10);
   summaryCache.e2e = null; // 결과 파일이 바뀌었을 수 있다
+  // 화면 스캔을 강제로 끄면 스캔 스크립트가 E2E 결과 파일을 되돌리지 못한다 → 여기서 되돌린다
+  if (j.kind === 'cert' && j.plan === 'certScan' && j.state !== 'done') {
+    try { execFileSync(process.execPath, [CERT_SCRIPT, 'restore'], { cwd: ROOT, windowsHide: true }); } catch (e) { pushLine(j, `[콘솔] E2E 결과 파일 되돌리기 실패: ${e.message}`); }
+  }
   rememberTotal(j);
   markVideo(j);
 }
@@ -458,6 +472,39 @@ const buildJob = (body) => {
       const names = { passive: 'Passive 점검', active: 'Passive + Active 점검', reportOnly: '취약점 보고서 다시 만들기' };
       return { kind: 'zap', label: `${names[scan]} · ${mode}${video ? ' · 영상 녹화' : ''}${targetNote(mode)}`, ...zapScanCommand(flags), env: targetEnv(mode), trackTests: scan !== 'reportOnly', plan: scan, mode, video, live: scan !== 'reportOnly' && 'electron' };
     }
+    case 'certScan': {
+      const mode = oneOf(body.mode, MODES, '대상');
+      return { kind: 'cert', plan: 'certScan', label: `인증 문서 · 화면 스캔 · ${mode}${targetNote(mode)}`, cmd: process.execPath, args: [CERT_SCRIPT, 'scan', '--mode', mode], env: targetEnv(mode), mode };
+    }
+    case 'certCheck': {
+      const mode = oneOf(body.mode, MODES, '대조 기준');
+      const type = oneOf(body.type, CERT_TYPES, '문서 종류');
+      const doc = certDocName(body.doc);
+      return { kind: 'cert', plan: 'certCheck', label: `인증 문서 · 대조 검토 · ${doc}`, cmd: process.execPath, args: [CERT_SCRIPT, 'check', '--doc', path.join(CERT_DOC_DIR, doc), '--mode', mode, '--type', type] };
+    }
+    case 'certAi': {
+      // Claude 본문 검토: 문서 본문(글자)을 Claude API 로 보낸다. 함께 대조할 문서는 올린 문서 가운데서만 고른다.
+      const type = oneOf(body.type, CERT_TYPES, '문서 종류');
+      const doc = certDocName(body.doc);
+      const refs = [...new Set((Array.isArray(body.refs) ? body.refs : []).slice(0, 10).map(certDocName))].filter((n) => n !== doc);
+      const args = [CERT_AI_SCRIPT, 'review', '--doc', path.join(CERT_DOC_DIR, doc), '--type', type];
+      if (refs.length) args.push('--refs', refs.join(','));
+      return { kind: 'cert', plan: 'certAi', label: `인증 문서 · Claude 본문 검토 · ${doc}${refs.length ? ` (+참고 ${refs.length}종)` : ''}`, cmd: process.execPath, args };
+    }
+    case 'certApply': {
+      const review = path.basename(String(body.review || ''));
+      if (!/__검토_.+\.json$/.test(review) || !fs.existsSync(path.join(CERT_OUT_DIR, review))) throw new Error('검토 결과를 찾을 수 없습니다');
+      const ids = (Array.isArray(body.ids) ? body.ids : []).map(Number).filter((n) => Number.isInteger(n) && n > 0).slice(0, 3000);
+      if (!ids.length) throw new Error('반영할 항목을 고르세요');
+      const idsFile = path.join(CERT_OUT_DIR, '.apply-ids.txt');
+      fs.writeFileSync(idsFile, ids.join(','));
+      return { kind: 'cert', plan: 'certApply', label: `인증 문서 · 수정본 만들기 · ${ids.length}개 항목`, cmd: process.execPath, args: [CERT_SCRIPT, 'apply', '--review', path.join(CERT_OUT_DIR, review), '--ids-file', idsFile] };
+    }
+    case 'certDraft': {
+      const mode = oneOf(body.mode, MODES, '대상');
+      const type = oneOf(body.type, CERT_TYPES, '문서 종류');
+      return { kind: 'cert', plan: 'certDraft', label: `인증 문서 · ${type.toUpperCase()} 초안 만들기 · ${mode}`, cmd: process.execPath, args: [CERT_SCRIPT, 'draft', '--type', type, '--mode', mode] };
+    }
     case 'zapStatus':
       return { kind: 'zap', label: 'ZAP 진행 상태', ...zapScanCommand(['-Status']) };
     case 'zapStopScan':
@@ -480,8 +527,11 @@ const e2eSummary = () => {
   if (summaryCache.e2e && summaryCache.e2eMtime === mt) return summaryCache.e2e;
   try {
     const { meta, sum, sections, tests, errors } = require('./test-report.cjs').collect();
+    // 실행 직전 PC 상태 · 정책 저장 대기 시간 (cypress.config.js 의 after:run 이 남긴다. 예전 결과에는 없다)
+    let perf = { pc: null, saveWaits: null };
+    try { const raw = JSON.parse(fs.readFileSync(file, 'utf8')); perf = { pc: raw.pc || null, saveWaits: raw.saveWaits || null }; } catch (e) { /* 없으면 표시 안 함 */ }
     summaryCache.e2e = {
-      meta, sum,
+      meta, sum, pc: perf.pc, saveWaits: perf.saveWaits,
       errorCount: (errors && errors.totalCount) || 0,
       sections: sections.map((s) => ({
         section: s.section, passed: s.passed, failed: s.failed, skipped: (s.pending || 0) + (s.skipped || 0),
@@ -503,12 +553,36 @@ const CASES_FILE = path.join(ROOT, 'docs', '테스트 자동화 케이스_TTS_TT
 const casesCache = { key: '', data: null };
 // 스펙의 it 래퍼 → 전용 모드 (itNoCC · itOnPrem 은 여러 모드에서 돌므로 엑셀 비고의 'OOO 전용' 을 따른다)
 const SPEC_HELPER_MODE = { itTTS: 'TTS', itTTSC: 'TTSC', itCC: 'TTS_CC' };
+// 두 모드에서만 도는 래퍼. '공통' 으로 보이면 빠지는 모드에서 스킵된 이유를 알 수 없으므로 따로 표시한다
+const SPEC_HELPER_GROUP = { itNoCC: 'NO_CC', itOnPrem: 'ONPREM' };
+// 케이스의 실행 모드 표시(mode)가 실제 실행 모드(runMode)의 대상인지. TTSC_STG 는 TTSC 와 같은 계열이다
+const runsIn = (mode, runMode) => {
+  const fam = runMode === 'TTSC_STG' ? 'TTSC' : runMode;
+  if (!mode || !fam) return true;
+  if (mode === 'NO_CC') return fam !== 'TTS_CC';
+  if (mode === 'ONPREM') return fam !== 'TTSC';
+  return mode === fam;
+};
 const specTests = () => {
   const out = [];
   const src = fs.readFileSync(path.join(ROOT, SPEC), 'utf8');
+  // 묶음(describe) 단위 조건도 따른다: describeNoCC(...) 와 `if (isTTS) {` 로 감싼 describe.
+  // 그 안의 it 은 래퍼가 없어도 해당 모드에서만 돈다
+  const IF_MODE = { isTTS: 'TTS', isTTSC: 'TTSC', isCC: 'TTS_CC' };
+  let scope = { mode: '', group: '' }; let prev = '';
   src.split(/\r?\n/).forEach((l, i) => {
+    const d = /^\s*(describe\w*)(?:\.only|\.skip)?\(/.exec(l);
+    if (d) {
+      const cond = /^\s*if\s*\(\s*(isTTS|isTTSC|isCC)\s*\)\s*\{\s*$/.exec(prev);
+      // describeSecurityUsb: 보안USB 메뉴가 있는 형상(TTS)에서만 도는 묶음
+      scope = { mode: cond ? IF_MODE[cond[1]] : (d[1] === 'describeSecurityUsb' ? 'TTS' : ''), group: d[1] === 'describeNoCC' ? 'NO_CC' : '' };
+    }
     const m = /^\s*(it|itTTS|itTTSC|itNoCC|itCC|itOnPrem)(?:\.only|\.skip)?\(\s*['"`]((\d+-\d+(?:\([A-Z]+\))?)\)\s*[^'"`]*)['"`]/.exec(l);
-    if (m) out.push({ id: m[3], title: m[2].replace(/^\S+\)\s*/, ''), mode: SPEC_HELPER_MODE[m[1]] || '', line: i + 1 });
+    if (m) {
+      const mode = SPEC_HELPER_MODE[m[1]] || scope.mode;
+      out.push({ id: m[3], title: m[2].replace(/^\S+\)\s*/, ''), mode, group: mode ? '' : (SPEC_HELPER_GROUP[m[1]] || scope.group), line: i + 1 });
+    }
+    if (l.trim()) prev = l;
   });
   return out;
 };
@@ -537,14 +611,17 @@ const casesData = () => {
       const id = m ? m[1] : '';
       const st = id ? specById.get(id) : null;
       if (id) seen.add(id);
-      const mode = (st && st.mode) || (/(^|\n)\s*TTS_CC 전용/.test(note) ? 'TTS_CC' : /(^|\n)\s*TTSC 전용/.test(note) ? 'TTSC' : /(^|\n)\s*TTS 전용/.test(note) ? 'TTS' : '');
+      // 스펙의 래퍼가 실제 실행 조건이므로 엑셀 비고보다 먼저 따른다 (비고가 'TTS 전용' 이어도 itOnPrem 이면 TTS_CC 에서도 돈다)
+      const mode = (st && (st.mode || st.group)) || (/(^|\n)\s*TTS_CC 전용/.test(note) ? 'TTS_CC' : /(^|\n)\s*TTSC 전용/.test(note) ? 'TTSC' : /(^|\n)\s*TTS 전용/.test(note) ? 'TTS' : '') || (st && st.group) || '';
       return {
         no: r['No.'], category: str(r['분류']), screen: str(r['화면/메뉴']), scenario: str(r['테스트 시나리오']),
         pre: str(r['사전조건']), data: str(r['테스트 데이터']), steps: str(r['테스트 단계']), expected: str(r['기대 결과']),
         type: str(r['테스트 유형']), auto: str(r['자동화여부']), cycle: str(r['실행주기']), priority: str(r['우선순위']),
         status: str(r['상태']), owner: str(r['담당자']), note,
         specId: id, mode, specTitle: st ? st.title : '', specLine: st ? st.line : 0,
-        inSpec: id ? Boolean(st) : null, result: (id && resultById.get(id)) || '',
+        // `if (isTTS) { describe(...) }` 안의 테스트는 다른 모드에서 아예 등록되지 않아 결과가 없다.
+        // 최근 실행 모드의 대상이 아니면 '스킵'으로 보여 준다 (결과 없음 '-' 은 대상인데 안 돈 경우에만 남긴다)
+        inSpec: id ? Boolean(st) : null, result: (id && resultById.get(id)) || (id && st && run && !runsIn(mode, run.mode) ? 'skipped' : ''),
       };
     });
     const guide = wb.SheetNames[1] ? XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[1]], { header: 1, defval: '' }).slice(1).map((g) => [str(g[0]), str(g[1])]).filter((g) => g[0]) : [];
@@ -576,6 +653,8 @@ const zapSummary = () => {
     summaryCache.zap = {
       generatedAt: z.generatedAt, zapVersion: z.zapVersion, activeScan: Boolean(z.activeScan),
       summary: { High: 0, Medium: 0, Low: 0, Informational: 0, ...(z.summary || {}) },
+      // 위험도별 경보 "종류" 수. summary 는 발견 위치 수라 같은 항목이 화면마다 잡히면 크게 부풀어 보인다
+      kinds: (z.alerts || []).reduce((m, a) => { if (a.risk in m) m[a.risk] += 1; return m; }, { High: 0, Medium: 0, Low: 0, Informational: 0 }),
       hosts: [...hosts].slice(0, 3),
       alerts: (z.alerts || [])
         .map((a) => ({ risk: a.risk, name: a.name, count: a.count || (a.urls || []).length }))
@@ -632,16 +711,28 @@ const videoInfo = () => {
   return { name: f.name, mtime: f.mtime, size: f.size, kind: mine ? mark.kind : 'e2e', label: mine ? mark.label : '' };
 };
 
+// 수집 메시지 수(numberOfMessages)는 ZAP 이 기록 전체를 읽어서 세므로 DB 가 커지면 수십 초가 걸린다.
+// 화면이 10초마다 물으면 ZAP 안에 조회가 쌓여(요청을 끊어도 ZAP 쪽 조회는 계속 돈다) 경보 조회·passive scan 까지
+// 막힌다 (2026-12-01 Active 점검: 조회 160건이 쌓여 보고서 생성이 시간 초과로 실패).
+// → 한 번에 하나만, 끝난 뒤 1분이 지나야 다시 묻고, 그 사이에는 마지막 값을 돌려준다.
+const zapCount = { value: null, at: 0, busy: false };
+const refreshZapCount = () => {
+  if (zapCount.busy || Date.now() - zapCount.at < 60000) return;
+  zapCount.busy = true;
+  fetch(`${ZAP_API}/JSON/core/view/numberOfMessages/?apikey=${encodeURIComponent(ZAP_KEY)}`, { signal: AbortSignal.timeout(600000) })
+    .then((r) => r.json())
+    .then((n) => { zapCount.value = Number(n.numberOfMessages) || 0; })
+    .catch(() => { /* 다음 차례에 다시 묻는다 */ })
+    .finally(() => { zapCount.busy = false; zapCount.at = Date.now(); });
+};
 const zapDaemon = async () => {
   try {
-    const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), 1500);
     const q = `?apikey=${encodeURIComponent(ZAP_KEY)}`;
-    const v = await (await fetch(`${ZAP_API}/JSON/core/view/version/${q}`, { signal: ctrl.signal })).json();
-    const n = await (await fetch(`${ZAP_API}/JSON/core/view/numberOfMessages/${q}`, { signal: ctrl.signal })).json();
-    clearTimeout(timer);
-    return { up: true, version: v.version, messages: Number(n.numberOfMessages) || 0 };
+    const v = await (await fetch(`${ZAP_API}/JSON/core/view/version/${q}`, { signal: AbortSignal.timeout(1500) })).json();
+    refreshZapCount();
+    return { up: true, version: v.version, messages: zapCount.value };
   } catch (e) {
+    zapCount.value = null;
     return { up: false };
   }
 };
@@ -710,6 +801,186 @@ const send = (res, status, body, headers = {}) => {
   });
   res.end(data);
 };
+
+// ── 인증 문서 (CC · GS) ──────────────────────────────────────────────
+// 올린 문서 이름: 폴더 구분자를 떼고 docx 만 받는다
+const certSafeName = (raw) => path.basename(String(raw || '')).replace(/[\\/:*?"<>|\x00-\x1f]/g, '_').trim();
+const certDocName = (raw) => {
+  const name = certSafeName(raw);
+  if (!/\.docx$/i.test(name) || name.startsWith('~$') || name.startsWith('.')) throw new Error('docx 문서를 고르세요');
+  if (!fs.existsSync(path.join(CERT_DOC_DIR, name))) throw new Error(`문서를 찾을 수 없습니다: ${name}`);
+  return name;
+};
+// CC 인증 제출 문서 현황: scripts/cert-checklist.cc.json 의 목록을 docs/cert 의 문서와 맞춰 본다
+// state — have: 콘솔(docs/cert)에 있음 · held: 콘솔 밖에 보관(목록에 적힌 위치) · need: 앞으로 필요
+const CERT_CHECKLIST_FILE = path.join(__dirname, 'cert-checklist.cc.json');
+const certChecklist = (docs) => {
+  let def; try { def = JSON.parse(fs.readFileSync(CERT_CHECKLIST_FILE, 'utf8')); } catch (e) { return null; }
+  const items = (def.items || []).map((it) => {
+    let file = '';
+    if (it.match) { try { const re = new RegExp(it.match); const hit = docs.find((d) => re.test(d.name)); if (hit) file = hit.name; } catch (e) { /* 잘못된 패턴은 없는 것으로 본다 */ } }
+    return { group: it.group || '', sar: it.sar || '', name: it.name || '', cite: it.cite || '', note: it.note || '', state: file ? 'have' : it.held ? 'held' : 'need', file, held: file ? '' : (it.held || '') };
+  });
+  const count = (st) => items.filter((x) => x.state === st).length;
+  return { title: def.title || '', basis: def.basis || '', updated: def.updated || '', items, have: count('have'), held: count('held'), need: count('need') };
+};
+const certState = () => {
+  const scans = MODES.map((mode) => {
+    const f = path.join(CERT_SCAN_DIR, `scan-${mode}.json`);
+    if (!fs.existsSync(f)) return { mode, exists: false };
+    try { const s = JSON.parse(fs.readFileSync(f, 'utf8')); return { mode, exists: true, collectedAt: s.collectedAt, screens: (s.screens || []).length, note: s.source || '' }; } catch (e) { return { mode, exists: false }; }
+  });
+  const docs = listFiles(CERT_DOC_DIR, (n) => /\.docx$/i.test(n) && !n.startsWith('~$') && !n.startsWith('.'));
+  const out = listFiles(CERT_OUT_DIR, (n) => /\.(docx|html|json)$/i.test(n) && !n.startsWith('.'));
+  const reviews = out.filter((f) => /__검토_.+\.json$/.test(f.name)).slice(0, 40).map((f) => {
+    try { const r = JSON.parse(fs.readFileSync(path.join(CERT_OUT_DIR, f.name), 'utf8')); return { name: f.name, html: f.name.replace(/\.json$/, '.html'), doc: r.doc, mode: r.mode, type: r.type, createdAt: r.createdAt, stats: r.stats }; } catch (e) { return null; }
+  }).filter(Boolean);
+  const notesFile = out.find((f) => f.name === certReq.NOTES_NAME);
+  const kindOf = (n) => (n === certAi.SUMMARY_NAME ? '정리 문서' : n === certReq.NOTES_NAME ? '확인사항 정리' : /__검토_AI_/.test(n) ? '본문 검토서' : /__검토_/.test(n) ? '검토서' : /_수정본_/.test(n) ? '수정본' : /_수정내역_/.test(n) ? '수정 내역' : /_초안_/.test(n) ? '초안' : '기타');
+  const outputs = out.filter((f) => !f.name.endsWith('.json')).slice(0, 200).map((f) => ({ ...f, kind: kindOf(f.name) }));
+  return { scans, docs, reviews, outputs, requests: certReq.list().slice(0, 100), requestMax: certReq.TEXT_MAX, notes: notesFile ? { name: notesFile.name, mtime: notesFile.mtime } : null, types: CERT_TYPES,
+    // 수정 중인 문서 목록에 함께 보여 줄 별첨 등 docx 가 아닌 파일 (원본 그대로만 열 수 있다)
+    attach: listFiles(CERT_DOC_DIR, (n) => !/\.docx$/i.test(n) && !!CERT_ORIG_TYPES[((n.match(/\.([a-z0-9]+)$/i) || [])[1] || '').toLowerCase()] && !n.startsWith('~$') && !n.startsWith('.')),
+    checklist: certChecklist(listFiles(CERT_DOC_DIR, (n) => !n.startsWith('~$') && !n.startsWith('.'))), ai: certAi.aiStatus(), summary: out.some((f) => f.name === certAi.SUMMARY_NAME) ? certAi.SUMMARY_NAME : '' };
+};
+const certReview = (rawName) => {
+  const name = path.basename(String(rawName || ''));
+  const file = path.join(CERT_OUT_DIR, name);
+  if (!/__검토_.+\.json$/.test(name) || !fs.existsSync(file)) return null;
+  const r = JSON.parse(fs.readFileSync(file, 'utf8'));
+  return { name, doc: r.doc, mode: r.mode, type: r.type, scanAt: r.scanAt, createdAt: r.createdAt, stats: r.stats, suggestions: r.suggestions, missing: (r.missing || []).slice(0, 300), unknown: (r.unknown || []).slice(0, 300),
+    engine: r.engine || 'scan', model: r.model || '', refs: r.refs || [], notes: (r.notes || []).slice(0, 500), warnings: r.warnings || [] };
+};
+const serveCertFile = (res, rawName) => {
+  const name = path.basename(decodeURIComponent(rawName));
+  const file = path.join(CERT_OUT_DIR, name);
+  if (!/\.(html|docx)$/i.test(name) || name.startsWith('.') || !fs.existsSync(file)) return send(res, 404, '파일이 없습니다');
+  const isHtml = /\.html$/i.test(name);
+  res.writeHead(200, {
+    'Content-Type': isHtml ? 'text/html; charset=utf-8' : 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff',
+    // 검토서 · 수정 내역에는 문서에서 옮긴 글자가 들어 있다 → 스크립트 없이 격리해서 보여 준다
+    ...(isHtml ? { 'Content-Security-Policy': "sandbox; default-src 'none'; style-src 'unsafe-inline'" }
+      : { 'Content-Disposition': `attachment; filename*=UTF-8''${encodeURIComponent(name)}` }),
+  });
+  return fs.createReadStream(file).pipe(res);
+};
+// 수정 중인 문서(docs/cert) 열람: view 면 본문 글자 · 표를 옮긴 HTML, 아니면 docx 그대로 내려 준다
+const certView = require('./cert-view.cjs');
+const serveCertDoc = (res, rawName, view) => {
+  let name;
+  try { name = certDocName(decodeURIComponent(rawName)); } catch (e) { return send(res, 404, '파일이 없습니다'); }
+  const file = path.join(CERT_DOC_DIR, name);
+  if (!view) {
+    res.writeHead(200, { 'Content-Type': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Content-Disposition': `attachment; filename*=UTF-8''${encodeURIComponent(name)}` });
+    return fs.createReadStream(file).pipe(res);
+  }
+  let html;
+  try { html = certView.renderDocx(file, `../img/${encodeURIComponent(name)}/`); } catch (e) { return send(res, 500, `문서를 열 수 없습니다: ${e.message}`); }
+  // 문서에서 옮긴 글자와 그림만 들어 있다 → 스크립트 · 폼 · 외부 자원은 막고, 그림은 이 콘솔에서만 받는다
+  // (그림 요청에 로그인 쿠키가 실려야 해서 sandbox 는 쓰지 않는다)
+  return send(res, 200, html, { 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'" });
+};
+// 제출 문서 현황의 파일명: docs/cert 에 있는 지금 파일을 원본 그대로 준다 (docx · 별첨 pdf/xlsx/pptx 등). pdf 는 브라우저에서 바로 연다
+const CERT_ORIG_TYPES = { docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', doc: 'application/msword', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', xls: 'application/vnd.ms-excel', pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation', ppt: 'application/vnd.ms-powerpoint', pdf: 'application/pdf', hwp: 'application/x-hwp', hwpx: 'application/hwp+zip' };
+const serveCertOrig = (res, rawName) => {
+  let name; try { name = path.basename(decodeURIComponent(rawName)); } catch (e) { return send(res, 404, '파일이 없습니다'); }
+  const ext = (name.match(/\.([a-z0-9]+)$/i) || [])[1]; const type = ext && CERT_ORIG_TYPES[ext.toLowerCase()];
+  const file = path.join(CERT_DOC_DIR, name);
+  if (!type || name.startsWith('~$') || name.startsWith('.') || !fs.existsSync(file) || !fs.statSync(file).isFile()) return send(res, 404, '파일이 없습니다');
+  res.writeHead(200, { 'Content-Type': type, 'Content-Length': fs.statSync(file).size, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Content-Disposition': `${ext.toLowerCase() === 'pdf' ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(name)}` });
+  return fs.createReadStream(file).pipe(res);
+};
+// 수정 중인 문서 전부를 zip 하나로: docx 는 이미 압축돼 있어 그대로 담는다(무압축 저장). 파일을 하나씩 읽어 흘려보낸다
+const zipCrcTable = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+const zipCrc = (buf) => { let c = 0xFFFFFFFF; for (let i = 0; i < buf.length; i++) c = zipCrcTable[(c ^ buf[i]) & 0xFF] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; };
+const zipDosTime = (ms) => { const d = new Date(ms); return { time: (d.getHours() << 11) | (d.getMinutes() << 5) | (d.getSeconds() >> 1), date: ((Math.max(1980, d.getFullYear()) - 1980) << 9) | ((d.getMonth() + 1) << 5) | d.getDate() }; };
+const serveCertDocZip = async (res) => {
+  // docx 와 함께 별첨(pdf · xlsx · pptx 등)도 담는다
+  const docs = listFiles(CERT_DOC_DIR, (n) => !!CERT_ORIG_TYPES[((n.match(/\.([a-z0-9]+)$/i) || [])[1] || '').toLowerCase()] && !n.startsWith('~$') && !n.startsWith('.')).sort((a, b) => a.name.localeCompare(b.name, 'ko'));
+  if (!docs.length) return send(res, 404, '올린 문서가 없습니다');
+  if (docs.reduce((n, d) => n + d.size, 0) > 0xF0000000 || docs.length > 60000) return send(res, 413, '문서가 너무 커서 한 번에 묶을 수 없습니다');
+  const pad = (n) => String(n).padStart(2, '0'); const now = new Date();
+  const zipName = `CC인증문서_수정본_${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}.zip`;
+  res.writeHead(200, { 'Content-Type': 'application/zip', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Content-Disposition': `attachment; filename*=UTF-8''${encodeURIComponent(zipName)}` });
+  const write = (buf) => new Promise((resolve, reject) => { if (res.destroyed) return reject(new Error('연결이 끊겼습니다')); if (res.write(buf)) resolve(); else res.once('drain', resolve); });
+  const central = []; let offset = 0;
+  try {
+    for (const d of docs) {
+      const data = await fs.promises.readFile(path.join(CERT_DOC_DIR, d.name));
+      const name = Buffer.from(d.name, 'utf8'); const crc = zipCrc(data); const t = zipDosTime(d.mtime);
+      const lh = Buffer.alloc(30);
+      lh.writeUInt32LE(0x04034b50, 0); lh.writeUInt16LE(20, 4); lh.writeUInt16LE(0x0800, 6); lh.writeUInt16LE(0, 8); lh.writeUInt16LE(t.time, 10); lh.writeUInt16LE(t.date, 12);
+      lh.writeUInt32LE(crc, 14); lh.writeUInt32LE(data.length, 18); lh.writeUInt32LE(data.length, 22); lh.writeUInt16LE(name.length, 26); lh.writeUInt16LE(0, 28);
+      const ch = Buffer.alloc(46);
+      ch.writeUInt32LE(0x02014b50, 0); ch.writeUInt16LE(20, 4); ch.writeUInt16LE(20, 6); ch.writeUInt16LE(0x0800, 8); ch.writeUInt16LE(0, 10); ch.writeUInt16LE(t.time, 12); ch.writeUInt16LE(t.date, 14);
+      ch.writeUInt32LE(crc, 16); ch.writeUInt32LE(data.length, 20); ch.writeUInt32LE(data.length, 24); ch.writeUInt16LE(name.length, 28); ch.writeUInt32LE(offset, 42);
+      central.push(ch, name);
+      await write(lh); await write(name); await write(data);
+      offset += 30 + name.length + data.length;
+    }
+    const cd = Buffer.concat(central); const end = Buffer.alloc(22);
+    end.writeUInt32LE(0x06054b50, 0); end.writeUInt16LE(docs.length, 8); end.writeUInt16LE(docs.length, 10); end.writeUInt32LE(cd.length, 12); end.writeUInt32LE(offset, 16);
+    await write(cd); res.end(end);
+  } catch (e) { res.destroy(); } // 머리글을 이미 보냈으므로 중간에 실패하면 연결을 끊어 받는 쪽이 깨진 파일임을 알게 한다
+};
+// 문서 안의 그림 하나: /files/cert-doc/img/<문서>/<그림 파일>
+const serveCertDocImage = async (res, rest) => {
+  const cut = rest.lastIndexOf('/');
+  let name;
+  try { name = certDocName(decodeURIComponent(rest.slice(0, cut))); } catch (e) { return send(res, 404, '파일이 없습니다'); }
+  try {
+    const img = await certView.readImage(path.join(CERT_DOC_DIR, name), decodeURIComponent(rest.slice(cut + 1)));
+    return send(res, 200, img.data, { 'Content-Type': img.type, 'Cache-Control': 'private, max-age=3600' });
+  } catch (e) { return send(res, 404, '그림이 없습니다'); }
+};
+// 문서 올리기: 파일을 조각으로 나눠 보낸다 (앞단 nginx 의 본문 크기 제한 기본 1MB 에 걸리지 않게).
+// 조각을 임시 파일에 차례로 이어 붙이고, 마지막 조각에서 docx(zip) 인지 확인한 뒤 옮긴다.
+const CERT_PART_MAX = 4 * 1024 * 1024;
+const receiveCertDoc = (req, q) => new Promise((resolve, reject) => {
+  const name = certSafeName(q.get('name'));
+  const id = String(q.get('id') || '');
+  const offset = Number(q.get('offset'));
+  const last = q.get('last') === '1';
+  const bad = (msg) => { reject(new Error(msg)); req.resume(); };
+  if (!/\.docx$/i.test(name) || name.startsWith('~$') || name.startsWith('.') || name.length > 150) return bad('docx 파일만 올릴 수 있습니다');
+  if (!/^[a-f0-9]{16}$/.test(id) || !Number.isSafeInteger(offset) || offset < 0) return bad('올리기 요청 형식이 맞지 않습니다');
+  fs.mkdirSync(CERT_DOC_DIR, { recursive: true });
+  const tmp = path.join(CERT_DOC_DIR, `.upload-${id}`);
+  if (offset === 0) {
+    // 끊긴 올리기가 남긴 임시 파일(1시간 지난 것)을 치운다
+    for (const f of fs.readdirSync(CERT_DOC_DIR)) {
+      if (!/^\.upload-[a-f0-9]+$/.test(f)) continue;
+      const full = path.join(CERT_DOC_DIR, f);
+      try { if (Date.now() - fs.statSync(full).mtimeMs > 3600e3) fs.unlinkSync(full); } catch (e) { /* 무시 */ }
+    }
+  }
+  const have = offset === 0 ? 0 : (fs.existsSync(tmp) ? fs.statSync(tmp).size : -1);
+  if (have !== offset) return bad('올리기가 중간에 끊겼습니다. 다시 올려 주세요');
+  const chunks = []; let size = 0; let failed = false;
+  const fail = (err) => { if (failed) return; failed = true; fs.unlink(tmp, () => {}); reject(err); };
+  req.on('data', (c) => {
+    if (failed) return;
+    size += c.length;
+    if (size > CERT_PART_MAX || offset + size > CERT_UPLOAD_MAX) { fail(new Error('파일이 너무 큽니다 (최대 300MB)')); req.destroy(); return; }
+    chunks.push(c);
+  });
+  req.on('error', fail);
+  req.on('end', () => {
+    if (failed) return;
+    try {
+      const buf = Buffer.concat(chunks);
+      if (offset === 0) {
+        if (buf.length < 4 || buf.readUInt32LE(0) !== 0x04034b50) throw new Error('Word 문서(docx)가 아닙니다');
+        fs.writeFileSync(tmp, buf);
+      } else fs.appendFileSync(tmp, buf);
+      const total = offset + buf.length;
+      if (!last) return resolve({ name, received: total, done: false });
+      fs.renameSync(tmp, path.join(CERT_DOC_DIR, name));
+      return resolve({ name, size: total, done: true });
+    } catch (e) { return fail(e); }
+  });
+});
 
 const readBody = (req) => new Promise((resolve, reject) => {
   let size = 0; const chunks = [];
@@ -809,6 +1080,14 @@ const server = http.createServer(async (req, res) => {
       }
       if (p === '/api/zap-daemon') return send(res, 200, await zapDaemon());
       if (p === '/api/cases') return send(res, 200, casesData());
+      if (p === '/api/cert') return send(res, 200, certState());
+      if (p === '/api/cert/review') { const r = certReview(url.searchParams.get('name')); return r ? send(res, 200, r) : send(res, 404, { error: '검토 결과를 찾을 수 없습니다' }); }
+      if (p === '/files/cert-doc-zip') return serveCertDocZip(res);
+      if (p.startsWith('/files/cert-doc/img/')) return serveCertDocImage(res, p.slice('/files/cert-doc/img/'.length));
+      if (p.startsWith('/files/cert-doc/orig/')) return serveCertOrig(res, p.slice('/files/cert-doc/orig/'.length));
+      if (p.startsWith('/files/cert-doc/view/')) return serveCertDoc(res, p.slice('/files/cert-doc/view/'.length), true);
+      if (p.startsWith('/files/cert-doc/')) return serveCertDoc(res, p.slice('/files/cert-doc/'.length), false);
+      if (p.startsWith('/files/cert/')) return serveCertFile(res, p.slice('/files/cert/'.length));
       if (p === '/files/cases.xlsx') {
         if (!fs.existsSync(CASES_FILE)) return send(res, 404, '파일이 없습니다');
         res.writeHead(200, {
@@ -827,6 +1106,12 @@ const server = http.createServer(async (req, res) => {
       const origin = req.headers.origin;
       const okOrigin = !origin || ALLOWED_ORIGINS.has(origin);
       const okType = String(req.headers['content-type'] || '').startsWith('application/json');
+      // 인증 문서 올리기만 파일 본문(octet-stream)을 받는다. 출처 · 전용 헤더 검사는 다른 요청과 같다.
+      if (p === '/api/cert/upload') {
+        if (!okOrigin || req.headers['x-console'] !== '1' || !String(req.headers['content-type'] || '').startsWith('application/octet-stream')) return send(res, 403, { error: '이 화면에서 보낸 요청이 아닙니다' });
+        if (job && (job.state === 'running' || job.state === 'stopping') && job.kind === 'cert') return send(res, 409, { error: '인증 문서 작업이 끝난 뒤에 올려 주세요' });
+        try { const up = await receiveCertDoc(req, url.searchParams); return send(res, 200, up.done ? { uploaded: up, cert: certState() } : { uploaded: up }); } catch (e) { return send(res, 400, { error: e.message }); }
+      }
       if (!okOrigin || !okType || req.headers['x-console'] !== '1') return send(res, 403, { error: '이 화면에서 보낸 요청이 아닙니다' });
 
       if (p === '/api/login') {
@@ -870,6 +1155,25 @@ const server = http.createServer(async (req, res) => {
       if (p === '/api/targets') {
         try { saveTarget(await readBody(req)); } catch (e) { return send(res, 400, { error: e.message }); }
         return send(res, 200, { targets: targetsView() });
+      }
+      // 인증 문서 수정 요청: 목록 파일에 적어 두기만 한다
+      if (p === '/api/cert/request') {
+        try {
+          const body = await readBody(req);
+          certReq.add({ doc: body.doc ? certDocName(body.doc) : '', text: body.text });
+        } catch (e) { return send(res, 400, { error: e.message }); }
+        return send(res, 200, { cert: certState() });
+      }
+      if (p === '/api/cert/request/edit') {
+        try {
+          const body = await readBody(req);
+          certReq.edit(body.id, { doc: body.doc ? certDocName(body.doc) : '', text: body.text });
+        } catch (e) { return send(res, 400, { error: e.message }); }
+        return send(res, 200, { cert: certState() });
+      }
+      if (p === '/api/cert/request/cancel') {
+        try { certReq.cancel((await readBody(req)).id); } catch (e) { return send(res, 400, { error: e.message }); }
+        return send(res, 200, { cert: certState() });
       }
       if (p === '/api/stop') return send(res, 200, { stopped: stopJob() });
       return send(res, 404, { error: '없는 주소' });
