@@ -55,6 +55,10 @@ const ALLOWED_HTTP_RESPONSES = [
   { reason: '구글 푸시(C2DM) 외부 요청', urlIncludes: 'android.clients.google.com/c2dm' },
 ];
 
+// ZAP 프록시가 서버 응답을 제때 읽지 못했거나 연결하지 못했을 때 스스로 만들어 돌려주는 응답 본문.
+// 예) 504 "Failed to read https://… within 20 seconds, … consider adjusting ZAP's read time out …", 502 "ZAP Error [java.net.…]"
+const ZAP_PROXY_ERROR = /adjusting ZAP's read time ?out|^\s*"?ZAP Error\b/i;
+
 // 테스트를 "실패시키지 않을" 무해 오류 (리포트에는 기록됨)
 const NON_FAILING_MESSAGES = [
   'ResizeObserver loop',                                   // 리사이즈 시 나는 브라우저 노이즈
@@ -160,6 +164,12 @@ Cypress.Commands.add('monitorHttpErrors', () => {
       const allowed = isAllowedHttp(req, res);
       if (allowed) {
         console.warn(`[허용된 ${res.statusCode}] ${allowed.reason}:`, req.method, req.url);
+        return;
+      }
+
+      // 취약점 점검(ZAP 프록시 경유) 때 프록시가 스스로 만든 오류 응답은 제품 오류가 아니다 (기록도 제외)
+      if (ZAP_PROXY_ERROR.test(stringify(res.body).slice(0, 500))) {
+        console.warn(`[ZAP 프록시 오류 ${res.statusCode}] 제품 응답 아님:`, req.method, req.url);
         return;
       }
 

@@ -83,8 +83,15 @@ const comparable = (expected, actual) => {
 const src = fs.readFileSync(PAGE_FILTERS, 'utf8');
 const lines = src.split('\n');
 const entries = {}; // label -> { [lang]: { value, lineIdx } }
+// pageFilters.js 에는 PAGE_FILTERS(TTS 기준) 뒤에 PAGE_FILTERS_CC · PAGE_FILTERS_TTSC 가 같은 라벨로 이어진다.
+// 기본 블록만 읽는다 — 뒤 블록까지 읽으면 같은 라벨이 덮여 TTSC 기대값과 비교 · 수정하게 된다.
 let current = null;
+let inBase = false;
+let baseDone = false;
 lines.forEach((line, i) => {
+  if (/^export const PAGE_FILTERS = \{/.test(line)) { inBase = true; return; }
+  if (inBase && /^\};/.test(line)) { inBase = false; baseDone = true; current = null; return; }
+  if (!inBase || baseDone) return;
   const label = /^  "([^"]+)": \{/.exec(line);
   if (label) { current = label[1]; entries[current] = entries[current] || {}; return; }
   const kv = /^    (KR|EN|JP|CN): "((?:[^"\\]|\\.)*)",/.exec(line);

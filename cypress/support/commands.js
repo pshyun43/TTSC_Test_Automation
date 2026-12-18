@@ -19,6 +19,7 @@ require('cypress-downloadfile/lib/downloadFileCommand');
 // 전역 에러 탐지 / 언어팩 누락 탐지 자동 적용
 import './errorDetection';
 import './languagePack';
+import './maskSensitive'; // 실행 영상용 민감 정보 가리기 (--env maskSensitive=true 일 때만)
 
 // 페이지별 필터 영역 기대 텍스트 (ColumnSettingDump.cy.js 로 생성한 데이터)
 import { PAGE_FILTERS as PAGE_FILTERS_DEFAULT, PAGE_FILTERS_CC, PAGE_FILTERS_TTSC } from './pageFilters';

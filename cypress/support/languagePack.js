@@ -55,7 +55,13 @@ const WEBSITE_REGEX = /^(?:[a-z0-9-]+\.)+(?:com|net|org|io|dev|cloud|co\.kr|kr)$
 // local로 시작하는 시스템 문자열 (local.host, local.domain 등)
 const LOCAL_PREFIX_REGEX = /^local\./i;
 
-const IPV4_REGEX = /^\d{1,3}(\.\d{1,3}){3}$/;
+// 서버 스크립트 · 웹 리소스 파일명 (서버 무결성 검증 로그의 대상 파일: allServiceCheck.sh, umi.c8f3c631.js, …chunk.css)
+const SERVER_FILE_REGEX = /^[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*\.(sh|js|css|jar|war|so|py)$/i;
+
+// 버전-제품명 문자열 (시스템 정보의 DB 버전: 10.11.19-MariaDB-log)
+const VERSION_SUFFIX_REGEX = /^\d+(?:\.\d+)+-[A-Za-z][A-Za-z0-9.-]*$/;
+
+const IPV4_REGEX =/^\d{1,3}(\.\d{1,3}){3}$/;
 const NUM_DOTS_ONLY = /^[\d.]+$/;
 
 // 노이즈 판별 규칙 목록 — 하나라도 해당하면 언어팩 누락 후보에서 제외
@@ -74,6 +80,8 @@ const NOISE_RULES = [
   { reason: '.ixp 설정 파일',             test: (s) => IXP_FILE_REGEX.test(s) },
   { reason: '웹사이트 도메인',            test: (s) => WEBSITE_REGEX.test(s) },
   { reason: 'local.* 시스템 문자열',      test: (s) => LOCAL_PREFIX_REGEX.test(s) },
+  { reason: '서버 스크립트/웹 리소스 파일명', test: (s) => SERVER_FILE_REGEX.test(s) },
+  { reason: '버전-제품명 문자열',         test: (s) => VERSION_SUFFIX_REGEX.test(s) },
 ];
 
 const isNoise = (value) => NOISE_RULES.some((rule) => rule.test(value));

@@ -14,7 +14,11 @@ module.exports = defineConfig({
   projectId: "4zo5ec",
   e2e: {
     testIsolation: true,  // 매우 강력 — 테스트 간 세션 공유 X
-    //retries: 2, // 실패 시 2번까지 재시도
+    // 실행 모드(cypress run)에서는 실패한 테스트를 1번 다시 시도한다.
+    // beforeEach(세션 복원 · 페이지 진입)가 한 번 삐끗하면 그 섹션의 남은 테스트가 전부 스킵되기 때문이다.
+    // (2026-12-04 TTS KR: 일시적 실패 14건 때문에 53건이 스킵됨 — 같은 14건은 단독 재실행에서 모두 통과)
+    // 재시도로 통과한 테스트는 보고서의 '시도' 열에 2로 남는다.
+    retries: { runMode: 1, openMode: 0 },
     env: {
       //연동하는 DB의 정보
       db: {
@@ -28,6 +32,11 @@ module.exports = defineConfig({
     // 엑셀 파일 저장 시 파일을 다운로드하려는 서버의 SSL/TLS 인증서가 만료되는 것을 방지
     chromeWebSecurity: false, // SSL 인증서 검증 비활성화
     defaultCommandTimeout: 10000, // 타임아웃 증가
+    // 한 스펙이 화면 하나로 20~40분을 돌기 때문에 뒤쪽 테스트로 갈수록 브라우저 메모리가 쌓인다.
+    // 테스트 사이에 브라우저 메모리를 정리하게 한다 (Chromium 계열 · Electron 에서 동작).
+    // 참고: numTestsKeptInMemory 는 cypress run 에서 이미 0 이 기본이라 따로 두지 않는다
+    //       (0 으로 고정하면 cypress open 의 지난 테스트 화면 되돌려 보기가 안 된다).
+    experimentalMemoryManagement: true,
 
     supportFile: "cypress/support/commands.js",
     testIsolation: false,
@@ -70,8 +79,40 @@ module.exports = defineConfig({
       // 남기고 scripts/test-report.cjs 로 HTML/Excel 보고서를 만든다.
       // (cypress open 에서는 after:run 이 발생하지 않는다 — 그때는 아래 명령으로 생성)
       //   node scripts/test-report.cjs
+      // === 정책 저장 대기 시간 기록 ===
+      // 스펙의 savePolicyAndExpectSuccess 가 저장할 때마다 걸린 시간을 보내 온다(task: recordSaveWait).
+      // 실행이 느렸을 때 PC 탓인지 서버 탓인지 가리려는 것 — 서버가 느리면 이 값이 커진다.
+      //   msgMs   : [확인] 클릭 → "작업 성공" 메시지
+      //   closeMs : [확인] 클릭 → 저장 확인 창이 닫힘 (한도 30초)
+      const saveWaits = [];
+      on("before:run", () => { saveWaits.length = 0; });
+      const summarizeSaveWaits = () => {
+        if (!saveWaits.length) return null;
+        const closes = saveWaits.map((w) => w.closeMs).sort((a, b) => a - b);
+        const avg = (arr) => Math.round(arr.reduce((s, v) => s + v, 0) / arr.length);
+        return {
+          count: saveWaits.length,
+          avgCloseMs: avg(closes),
+          medianCloseMs: closes[Math.floor(closes.length / 2)],
+          maxCloseMs: closes[closes.length - 1],
+          avgMsgMs: avg(saveWaits.map((w) => w.msgMs)),
+          over15s: closes.filter((v) => v >= 15000).length, // 한도(30초)의 절반을 넘긴 횟수
+          slowest: [...saveWaits].sort((a, b) => b.closeMs - a.closeMs).slice(0, 5),
+        };
+      };
+      // 실행 직전 PC 상태 (scripts/run-e2e.cjs 가 남긴다). 래퍼 없이 돌렸거나 오래된 파일이면 쓰지 않는다.
+      const readPreflight = (startedAt) => {
+        try {
+          const pf = JSON.parse(fs.readFileSync(path.join(__dirname, "cypress/results/preflight.json"), "utf8"));
+          const gap = new Date(startedAt).getTime() - new Date(pf.checkedAt).getTime();
+          return gap >= 0 && gap < 10 * 60 * 1000 ? pf : null;
+        } catch (e) { return null; }
+      };
+
       on("after:run", (results) => {
         if (!results || !results.runs) return; // 실행 자체가 실패한 경우(브라우저 미기동 등)
+        // 인증 문서용 화면 스캔(DocScan)은 테스트가 아니다 → E2E 결과 · 보고서를 덮어쓰지 않는다
+        if (results.runs.length && results.runs.every((run) => /DocScan\.cy\.js$/.test(run.spec.relative))) return;
 
         const resultsDir = path.join(__dirname, "cypress/results");
         fs.mkdirSync(resultsDir, { recursive: true });
@@ -90,6 +131,8 @@ module.exports = defineConfig({
           totalFailed: results.totalFailed,
           totalPending: results.totalPending,
           totalSkipped: results.totalSkipped,
+          pc: readPreflight(results.startedTestsAt),   // 실행 직전 PC 상태 (없으면 null)
+          saveWaits: summarizeSaveWaits(),             // 정책 저장 대기 시간 요약 (저장이 없었으면 null)
           runs: results.runs.map((run) => ({
             spec: { relative: run.spec.relative, name: run.spec.name },
             stats: run.stats,
@@ -104,6 +147,11 @@ module.exports = defineConfig({
           })),
         };
         fs.writeFileSync(path.join(resultsDir, "run-results.json"), JSON.stringify(slim, null, 2), "utf8");
+        if (slim.saveWaits) {
+          const s = slim.saveWaits;
+          const sec = (ms) => (ms / 1000).toFixed(1);
+          console.log(`\n[정책 저장 대기] ${s.count}회 · 평균 ${sec(s.avgCloseMs)}초 · 중간 ${sec(s.medianCloseMs)}초 · 최대 ${sec(s.maxCloseMs)}초 (한도 30초) · 15초 이상 ${s.over15s}회`);
+        }
 
         let reportFiles = null;
         try {
@@ -129,6 +177,12 @@ module.exports = defineConfig({
       });
 
       on("task", {
+
+        // 정책 저장 1회에 걸린 시간 기록 (위 "정책 저장 대기 시간 기록" 참고)
+        recordSaveWait({ test, msgMs, closeMs }) {
+          saveWaits.push({ test, msgMs, closeMs });
+          return null;
+        },
 
         // 테스트 결과를 엑셀 파일에 "단일 결과"만 저장 (덮어쓰기)
         writeExcelFile({ filePath, data }) {

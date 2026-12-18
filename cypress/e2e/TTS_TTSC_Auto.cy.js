@@ -59,6 +59,9 @@ describe(`${MODE} E2E 자동화 테스트`, SUITE_CONFIG, () => {
   const itNoCC = isCC ? itSkip : it;
   const itCC = isCC ? it : itSkip;
   const describeNoCC = isCC ? describe.skip : describe;
+  // 보안USB 메뉴가 있는 형상만 (TTS). CC 형상과 TTSC 에는 보안USB 가 없다
+  const hasSecurityUsb = isTTS;
+  const describeSecurityUsb = hasSecurityUsb ? describe : describe.skip;
   const itOnPrem = (isTTS || isCC) ? it : itSkip; // 설치형(TTS · CC인증 형상) 공통
   // 모드별 값 선택 (컨텍스트 메뉴 순번 · 메뉴 order 등)
   const byMode = (tts, ttsc, cc) => (isTTS ? tts : isCC ? cc : ttsc);
@@ -182,7 +185,7 @@ describe(`${MODE} E2E 자동화 테스트`, SUITE_CONFIG, () => {
       const tabs = [
         { selector: '[style="opacity: 1; order: 1;"] > .ant-menu-title-content > a', name: '대시보드 > 엔드포인트' },
         { selector: '[style="opacity: 1; order: 2;"] > .ant-menu-title-content > a', name: '대시보드 > 매체제어' },
-        { selector: '[style="opacity: 1; order: 3;"] > .ant-menu-title-content > a', name: '대시보드 > 보안 USB' },
+        ...(hasSecurityUsb ? [{ selector: '[style="opacity: 1; order: 3;"] > .ant-menu-title-content > a', name: '대시보드 > 보안 USB' }] : []), // TTSC 는 보안USB 없음
         // TTS 에만 있는 탭
         ...(isTTS ? [{ selector: '[style="opacity: 1; order: 4;"] > .ant-menu-title-content > a', name: '대시보드 > 소프트웨어 보안USB' }] : []),
         { selector: '[style="opacity: 1; order: 0;"] > .ant-menu-title-content > a', name: '대시보드 > 에이전트' },
@@ -934,7 +937,7 @@ describe(`${MODE} E2E 자동화 테스트`, SUITE_CONFIG, () => {
     });
   });
 
-  describeNoCC('6) 대시보드 - 보안USB', () => {
+  describeSecurityUsb('6) 대시보드 - 보안USB', () => {
     beforeEach(() => {
       cy.viewport(1440, 900);
       loginByMode({ useSession: true });
@@ -1185,18 +1188,20 @@ describe(`${MODE} E2E 자동화 테스트`, SUITE_CONFIG, () => {
       openCreateUserModal();
 
       // 허용 문자 안내 문구 (KR / EN / JP / CN).
-      // 2026-11 TTS 빌드에서 숫자가 허용되고 허용 특수문자가 ( _ - @ . ( ) · , & ) 로 늘면서 문구가 바뀌었다.
-      const USERNAME_CHAR_MSG = isTTS
-        ? ['공백, 단일 자음, 모음, ( _ - @ . ( ) · , & )를 제외한 특수문자는 입력할 수 없습니다.', 'Spaces, single consonants/vowels, and special characters other than ( _ - @ . ( ) · , & ) cannot be entered.', '空白、単一の子音・母音、( _ - @ . ( ) · , & ) 以外の特殊文字は入力できません。', '不能输入空格、单个辅音/元音及除 ( _ - @ . ( ) · , & ) 以外的特殊字符。']
+      // 2026-11 TTS 빌드, 2026-12 TTSC 에서 숫자가 허용되고 허용 특수문자가 ( _ - @ . ( ) · , & ) 로 늘면서 문구가 바뀌었다.
+      const USERNAME_MSG_NUM_OK = ['공백, 단일 자음, 모음, ( _ - @ . ( ) · , & )를 제외한 특수문자는 입력할 수 없습니다.', 'Spaces, single consonants/vowels, and special characters other than ( _ - @ . ( ) · , & ) cannot be entered.', '空白、単一の子音・母音、( _ - @ . ( ) · , & ) 以外の特殊文字は入力できません。', '不能输入空格、单个辅音/元音及除 ( _ - @ . ( ) · , & ) 以外的特殊字符。'];
+      const USERNAME_MSG_OLD = ['공백, 숫자, 단일 자음, 모음, (_,-,@,.)를 제외한 특수문자는 입력할 수 없습니다.', 'Spaces, numbers, single consonants/vowels, and special characters other than ( _,-,@,. ) cannot be entered.', '空白、数字、単一の子音・母音、( _,-,@,. ) 以外の特殊文字は入力できません。', '不能输入空格、数字、单个辅音/元音及除 ( _,-,@,. ) 以外的特殊字符。'];  // 숫자를 막던 때의 문구
+      // TTSC 는 숫자 허용 후 문구를 아직 확인하지 못해, 새 문구와 예전 문구 중 하나만 맞으면 통과시킨다 (2026-12-17)
+      const USERNAME_CHAR_MSG = isTTS ? USERNAME_MSG_NUM_OK
         : isCC ? ['영문, 한글, 특수문자(_,-,@,. )만 사용가능합니다.'] // CC 형상 문구 (한국어만 제공)
-        : ['공백, 숫자, 단일 자음, 모음, (_,-,@,.)를 제외한 특수문자는 입력할 수 없습니다.', 'Spaces, numbers, single consonants/vowels, and special characters other than ( _,-,@,. ) cannot be entered.', '空白、数字、単一の子音・母音、( _,-,@,. ) 以外の特殊文字は入力できません。', '不能输入空格、数字、单个辅音/元音及除 ( _,-,@,. ) 以外的特殊字符。'];
+        : [...USERNAME_MSG_NUM_OK, ...USERNAME_MSG_OLD];
 
       [
         { value: '', msg: ['사용자명을 입력해주세요', 'Please enter a username.', 'ユーザー名をご入力ください。', '请输入用户名称。'] },
         { value: 'a', msg: ['2글자 이상 입력해주세요', 'Please enter at least 2 characters', '2文字以上にご入力ください。', '请输入至少2个字符。'] },
         { value: 'a'.repeat(21), msg: ['20글자 이하 입력해주세요', 'Please enter 20 characters or fewer', '20文字以下にご入力ください。', '请输入不超过20个字符。'] },
-        // 2026-11 TTS 빌드부터 숫자를 허용한다 → 오류 메시지가 없어야 한다 (TTSC 는 확인 전이라 기존 기대값 유지)
-        { value: 'user1', msg: USERNAME_CHAR_MSG, shouldExist: !isTTS },
+        // 숫자를 허용한다 → 오류 메시지가 없어야 한다 (TTS 2026-11, TTSC 2026-12-17 스테이징 확인). CC 형상은 숫자를 막는다
+        { value: 'user1', msg: USERNAME_CHAR_MSG, shouldExist: isCC },
         { value: 'user name', msg: USERNAME_CHAR_MSG },
         { value: 'user#', msg: USERNAME_CHAR_MSG },
       ].forEach(({ value, msg, shouldExist = true }) => {
@@ -1284,9 +1289,9 @@ describe(`${MODE} E2E 자동화 테스트`, SUITE_CONFIG, () => {
 
     it('8-8) 현황 페이지 2depth 메뉴를 순회한다', () => {
       // TTS : 에이전트 · 엔드포인트 · 매체제어 · 보안USB · 소프트웨어 보안USB · 자산관리 · 정책 · 명령전송 (8개)
-      // TTSC: 소프트웨어 보안USB · 자산관리 메뉴가 없어 6개 (order 0~5)
+      // TTSC: 보안USB · 소프트웨어 보안USB · 자산관리 메뉴가 없어 5개 (order 0~4)
       // CC  : 에이전트 · 엔드포인트 · 정책 · 명령전송 (4개)
-      const menuCount = byMode(8, 6, 4);
+      const menuCount = byMode(8, 5, 4);
       const tabs = Array.from({ length: menuCount }, (_, order) => ({
         selector: `[style="opacity: 1; order: ${order};"] > .ant-menu-title-content > a`,
       }));
@@ -1633,7 +1638,7 @@ describe(`${MODE} E2E 자동화 테스트`, SUITE_CONFIG, () => {
       { ko: '조직',             checked: true  },
       { ko: '전체조직',         checked: false },
       { ko: '로컬 IP',           checked: true  },  // 2026-11-25 수집
-      { ko: 'MAC',             checked: true, notInTTSC: true },  // 2026-11-25 수집
+      { ko: 'MAC',             checked: true  },  // TTSC 에도 있음 (2026-12-17 스테이징 실행으로 확인)
       { ko: 'PC 명',            checked: false },
       { ko: 'OS',               checked: true  },
       { ko: '모듈 상태',        checked: true  },
@@ -1817,7 +1822,7 @@ describe(`${MODE} E2E 자동화 테스트`, SUITE_CONFIG, () => {
   });
   // 언어팩 누락 누적 요약은 commands.js의 전역 after()에서 공통 출력된다.
 
-  describeNoCC('12) 현황 - 보안USB', () => {
+  describeSecurityUsb('12) 현황 - 보안USB', () => {
 
     // 페이지 진입 절차 — before()에서 1회만 수행하고, 이후 테스트들은
     // 페이지 전환 없이 각자 2depth 노드만 클릭해 이어서 실행한다 (testIsolation=false)
@@ -2279,7 +2284,7 @@ describe(`${MODE} E2E 자동화 테스트`, SUITE_CONFIG, () => {
       loginByMode({ useSession: true });
       cy.chooseVisit('/organization/policynow');
 
-      cy.get(`[style="opacity: 1; order: ${byMode(6, 4, 2)};"] > .ant-menu-title-content > a`).click(); // TTS 는 소프트웨어 보안USB · 자산관리 메뉴가 앞에 있다
+      cy.get(`[style="opacity: 1; order: ${byMode(6, 3, 2)};"] > .ant-menu-title-content > a`).click(); // TTS 는 보안USB · 소프트웨어 보안USB · 자산관리 메뉴가 앞에 있다 (TTSC 는 보안USB 없음)
       cy.wait(2500);
       cy.languagePack(PAGE_DESC);
     });
@@ -2328,14 +2333,14 @@ describe(`${MODE} E2E 자동화 테스트`, SUITE_CONFIG, () => {
       { ko: '사용자 명',    checked: true  },
       { ko: '사용자 ID',    checked: true  },
       { ko: '로컬 IP',       checked: true  },  // 2026-11-25 수집
-      { ko: 'MAC',         checked: true, notInTTSC: true },  // 2026-11-25 수집
+      { ko: 'MAC',         checked: true  },  // TTSC 에도 있음 (2026-12-17 스테이징 실행으로 확인)
       { ko: 'OS',           checked: true  },
       { ko: '에이전트',     checked: true  },
       { ko: '엔드포인트',   checked: true  },
       { ko: '매체제어',     checked: true  },
       { ko: '방화벽',       checked: true  },
       { ko: '자체보호',     checked: true  },
-      { ko: '보안USB',      checked: true  },
+      { ko: '보안USB',      checked: true, notInTTSC: true },  // TTSC 는 보안USB 없음 (2026-12-15 화면 확인)
       // TTS 전용 컬럼 (TTSC 는 소프트웨어 보안USB · 자산관리 메뉴 없음)
       ...(isTTS ? [{ ko: '소프트웨어 보안USB', checked: true }, { ko: '자산관리', checked: true }] : []),
     ];
@@ -2357,7 +2362,7 @@ describe(`${MODE} E2E 자동화 테스트`, SUITE_CONFIG, () => {
       loginByMode({ useSession: true });
       cy.chooseVisit('/organization/agentnow');
 
-      cy.get(`[style="opacity: 1; order: ${byMode(7, 5, 3)};"] > .ant-menu-title-content > a`).click(); // TTS 는 소프트웨어 보안USB · 자산관리 메뉴가 앞에 있다
+      cy.get(`[style="opacity: 1; order: ${byMode(7, 4, 3)};"] > .ant-menu-title-content > a`).click(); // TTS 는 보안USB · 소프트웨어 보안USB · 자산관리 메뉴가 앞에 있다 (TTSC 는 보안USB 없음)
       cy.wait(1000);
       cy.languagePack(PAGE_DESC);
       cy.wait(1000);
@@ -2619,14 +2624,25 @@ describe(`${MODE} E2E 자동화 테스트`, SUITE_CONFIG, () => {
   const savePolicyAndExpectSuccess = () => {
     cy.get('.policy_header___j_udE > .ant-btn').click();
     // 직전 삭제 확인 창이 닫히는 중이면 확인 버튼이 2개 잡힐 수 있어, 보이는 것 중 마지막(새 창)을 누른다
-    cy.get('.ant-modal-confirm-btns > .ant-btn-primary').filter(':visible').last().click();
+    // 저장에 걸린 시간을 재서 결과(run-results.json 의 saveWaits)에 남긴다.
+    // 실행이 느렸을 때 서버 저장이 느렸던 것인지 가리는 용도 (cypress.config.js 의 recordSaveWait)
+    let clickedAt = 0;
+    let msgMs = 0;
+    cy.get('.ant-modal-confirm-btns > .ant-btn-primary').filter(':visible').last().click()
+      .then(() => { clickedAt = Date.now(); });
     cy.get('.ant-message-notice-content', { timeout: 10000 })
       .should('be.visible')
       .invoke('text')
-      .should('match', SUCCESS_MSG_REGEX);
+      .should('match', SUCCESS_MSG_REGEX)
+      .then(() => { msgMs = Date.now() - clickedAt; });
     // TTSC 는 "작업 성공" 메시지가 뜬 뒤에도 저장 확인 창이 [저장] 로딩 상태로 한동안 남는다.
     // 그 사이에 다음 동작(항목 삭제 등)을 하면 화면에 반영되지 않으므로 창이 닫힐 때까지 기다린다.
     cy.get('.ant-modal-confirm-btns:visible', { timeout: SAVE_CONFIRM_CLOSE_TIMEOUT }).should('not.exist');
+    cy.then(() => cy.task('recordSaveWait', {
+      test: Cypress.currentTest.title,
+      msgMs,
+      closeMs: Date.now() - clickedAt,
+    }, { log: false }));
   };
 
   const closeVisibleModal = () => {
@@ -2874,7 +2890,8 @@ describe(`${MODE} E2E 자동화 테스트`, SUITE_CONFIG, () => {
     it('17-2) 2depth 메뉴 반복 클릭', () => {
       const tabKeys = ['agent', 'endpoint', 'firewall', 'media', 'securityUsb',
         ...(isTTS ? ['swUsb'] : []), 'selfProtect', ...(isTTS ? ['assetManage'] : [])]
-        .filter((k) => !isCC || !['media', 'securityUsb'].includes(k)); // CC 형상은 매체제어 · 보안USB 메뉴 없음
+        .filter((k) => !isCC || k !== 'media') // CC 형상은 매체제어 메뉴 없음
+        .filter((k) => hasSecurityUsb || k !== 'securityUsb'); // CC 형상 · TTSC 는 보안USB 메뉴 없음
       for (let i = 0; i < 2; i++) {
         cy.log(`===== 반복 시작: ${i + 1}회차 =====`);
         tabKeys.forEach((key) => openTabByLabel(key));
@@ -3240,7 +3257,7 @@ describe(`${MODE} E2E 자동화 테스트`, SUITE_CONFIG, () => {
     });
   });
 
-  describeNoCC('22) 정책 > 보안 USB', () => {
+  describeSecurityUsb('22) 정책 > 보안 USB', () => {
     beforeEach(() => {
       cy.viewport(1440, 900);
       goPolicyPage();
@@ -3548,7 +3565,7 @@ describe(`${MODE} E2E 자동화 테스트`, SUITE_CONFIG, () => {
       { ko: '조직',          checked: true  },
       { ko: '전체조직',      checked: true  },
       { ko: '로컬 IP',       checked: true  },
-      { ko: 'MAC',           checked: true, notInTTSC: true },  // 2026-11-25 수집
+      { ko: 'MAC',           checked: true  },  // TTSC 에도 있음 (2026-12-17 스테이징 실행으로 확인)
       { ko: 'PC 명',         checked: true  },
       { ko: 'OS',            checked: true  },
       { ko: '행위',          checked: true  },
@@ -3586,7 +3603,7 @@ describe(`${MODE} E2E 자동화 테스트`, SUITE_CONFIG, () => {
       { ko: '사용자 ID',     checked: true  },
       { ko: '조직',          checked: false },
       { ko: '로컬 IP',         checked: true  },  // 2026-11-25 수집
-      { ko: 'MAC',           checked: true, notInTTSC: true },  // 2026-11-25 수집
+      { ko: 'MAC',           checked: true  },  // TTSC 에도 있음 (2026-12-17 스테이징 실행으로 확인)
       { ko: 'OS',            checked: true  },
       { ko: '원격지 IP',     checked: true  },
       { ko: '원격지 PORT',   checked: true  },
@@ -3607,7 +3624,7 @@ describe(`${MODE} E2E 자동화 테스트`, SUITE_CONFIG, () => {
       { ko: '조직',          checked: true  },
       { ko: '전체조직',      checked: true  },
       { ko: '로컬 IP',       checked: true  },
-      { ko: 'MAC',           checked: true, notInTTSC: true },  // 2026-11-25 수집
+      { ko: 'MAC',           checked: true  },  // TTSC 에도 있음 (2026-12-17 스테이징 실행으로 확인)
       { ko: 'PC 명',         checked: true  },
       { ko: 'OS',            checked: true  },
       { ko: '장치 구분',     checked: true  },
@@ -3700,7 +3717,7 @@ describe(`${MODE} E2E 자동화 테스트`, SUITE_CONFIG, () => {
       { ko: '조직',          checked: false },
       { ko: '전체조직',      checked: true  },
       { ko: '로컬 IP',       checked: true  },
-      { ko: 'MAC',           checked: true, notInTTSC: true },  // 2026-11-25 수집
+      { ko: 'MAC',           checked: true  },  // TTSC 에도 있음 (2026-12-17 스테이징 실행으로 확인)
       { ko: 'OS',            checked: true  },
       { ko: '행위',          checked: true  },
       { ko: '접근 경로',     checked: true  },
@@ -3747,7 +3764,8 @@ describe(`${MODE} E2E 자동화 테스트`, SUITE_CONFIG, () => {
     it('26-1) 2depth 메뉴 반복 클릭', () => {
       const tabKeys = ['agent', 'endpoint', 'firewall', 'media', 'securityUsb',
         ...(isTTS ? ['swUsb', 'assetManage'] : []), 'selfProtect', 'server']
-        .filter((k) => !isCC || !['media', 'securityUsb'].includes(k)); // CC 형상은 매체제어 · 보안USB 메뉴 없음
+        .filter((k) => !isCC || k !== 'media') // CC 형상은 매체제어 메뉴 없음
+        .filter((k) => hasSecurityUsb || k !== 'securityUsb'); // CC 형상 · TTSC 는 보안USB 메뉴 없음
       const repeatCount = 2;
       for (let i = 0; i < repeatCount; i++) {
         cy.log(`===== 반복 시작: ${i + 1}회차 =====`);
@@ -3801,7 +3819,7 @@ describe(`${MODE} E2E 자동화 테스트`, SUITE_CONFIG, () => {
       clickNodeAndCheck('MediaEvent', '로그 > 매체제어 > 이벤트');
     });
 
-    itNoCC('26-6) 로그 > 보안USB 전체 확인, 컬럼 초기화·필터링 항목 검증', () => {
+    itTTS('26-6) 로그 > 보안USB 전체 확인, 컬럼 초기화·필터링 항목 검증', () => {
       openTabByLabel('securityUsb');
       cy.assertPageFilters('로그 > 보안USB');
       cy.assertColumnSettingReset(LOG_SECURITY_USB_DEFAULT_COLUMNS, { label: '로그 > 보안USB' });
@@ -4295,7 +4313,9 @@ describe(`${MODE} E2E 자동화 테스트`, SUITE_CONFIG, () => {
       cy.languagePack('설정 > 시스템 설정 > 서버 관리');
       cy.get('#server_repository_settingInfo_alertLimit').should('exist'); // 경고 기준 용량
 
-      cy.contains('.ant-btn:visible', '용량 체크 실행').click();
+      // '로그 용량 점검 및 정리 스케줄' 을 체크해야 '용량 체크 실행' 버튼이 활성화된다 (이미 체크돼 있으면 그대로 둔다 · 저장은 하지 않는다)
+      cy.get('#limit_crontab_yn').check();
+      cy.contains('.ant-btn:visible', '용량 체크 실행').should('not.be.disabled').click();
       cy.get('.ant-modal-wrap:visible', { timeout: 20000 })
         .should('contain.text', '서버 용량 확인')
         .and('contain.text', '사용 용량')

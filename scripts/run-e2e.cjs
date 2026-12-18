@@ -104,7 +104,54 @@ console.log(`└${'─'.repeat(inner)}┘`);
 if (!env.mode || !env.lang) {
   console.log('  ※ 모드/언어를 지정하려면: npm run test:e2e -- mode=TTSC lang=KR');
 }
+
+// ── 실행 전 PC 상태 점검 ─────────────────────────────────────────────
+// PC 를 오래 켜 두거나 메모리가 빠듯하면 테스트가 느려져 시간 초과 실패(오탐)가 늘어난다.
+// 막지는 않고 경고만 한다. 결과는 cypress/results/preflight.json 에 남겨
+// 실행 결과(run-results.json 의 pc)에 같이 기록되게 한다 → 느렸던 실행이 PC 탓인지 나중에 볼 수 있다.
+const os = require('os');
+const WARN_FREE_GB = 4;      // 남은 메모리가 이보다 적으면 경고
+const WARN_FREE_RATIO = 0.15; // 또는 전체의 15% 미만
+const WARN_UPTIME_DAYS = 3;  // 켜 둔 지 이보다 오래면 경고
+
+const countProcess = (imageName) => {
+  if (process.platform !== 'win32') return null;
+  try {
+    const out = spawnSync('tasklist', ['/FI', `IMAGENAME eq ${imageName}`, '/FO', 'CSV', '/NH'], { encoding: 'utf8' }).stdout || '';
+    return out.split(/\r?\n/).filter((l) => l.toLowerCase().startsWith(`"${imageName.toLowerCase()}"`)).length;
+  } catch (e) { return null; }
+};
+
+const gb = (bytes) => Math.round((bytes / 1024 ** 3) * 10) / 10;
+const preflight = {
+  checkedAt: new Date().toISOString(),
+  uptimeDays: Math.round((os.uptime() / 86400) * 10) / 10,
+  memTotalGB: gb(os.totalmem()),
+  memFreeGB: gb(os.freemem()),
+  cypressProcesses: countProcess('Cypress.exe'), // 이전 실행이 남긴 것 또는 열려 있는 cypress open
+  warnings: [],
+};
+if (preflight.memFreeGB < WARN_FREE_GB || preflight.memFreeGB / preflight.memTotalGB < WARN_FREE_RATIO) {
+  preflight.warnings.push(`남은 메모리가 적습니다 (${preflight.memFreeGB}GB / ${preflight.memTotalGB}GB) — 브라우저 탭 · 안 쓰는 프로그램을 닫고 실행하세요`);
+}
+if (preflight.uptimeDays >= WARN_UPTIME_DAYS) {
+  preflight.warnings.push(`PC 를 켠 지 ${preflight.uptimeDays}일 됐습니다 — "다시 시작" 후 실행을 권합니다 (종료 후 켜기는 빠른 시작 때문에 초기화되지 않음)`);
+}
+if (preflight.cypressProcesses) {
+  preflight.warnings.push(`Cypress 프로세스가 ${preflight.cypressProcesses}개 떠 있습니다 — 다른 실행이 진행 중이거나 이전 실행이 남은 것일 수 있습니다`);
+}
+console.log(`  PC 상태  : 켠 지 ${preflight.uptimeDays}일 · 남은 메모리 ${preflight.memFreeGB}GB / ${preflight.memTotalGB}GB · Cypress 프로세스 ${preflight.cypressProcesses ?? '?'}개`);
+preflight.warnings.forEach((w) => console.log(`  ⚠ ${w}`));
+
 if (dryRun) process.exit(0);
+
+try {
+  const resultsDir = path.join(ROOT, 'cypress', 'results');
+  fs.mkdirSync(resultsDir, { recursive: true });
+  fs.writeFileSync(path.join(resultsDir, 'preflight.json'), JSON.stringify(preflight, null, 2), 'utf8');
+} catch (e) {
+  console.log(`  (PC 상태 기록 실패: ${e.message})`);
+}
 
 // Windows 에서 npx.cmd 를 거치지 않도록 cypress 의 bin 을 node 로 직접 실행한다.
 // (cypress 패키지는 "exports" 로 내부 경로를 막아 두어 require.resolve 로는 못 찾는다 → 경로를 직접 만든다)
